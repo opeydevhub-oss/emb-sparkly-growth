@@ -8,7 +8,9 @@ A private, mobile-first business growth workspace for EMB SPARKLY. It will bring
 - [x] Initial PostgreSQL schema created and verified (19 application tables)
 - [x] Private GitHub repository created
 - [x] Responsive vanilla HTML/CSS/JavaScript dashboard shell
-- [ ] Authentication and owner access
+- [x] Neon Managed Better Auth provisioned on the production branch
+- [x] Local development origin trusted by Neon Auth
+- [ ] Initial owner account creation and sign-in verification
 - [ ] Secure API / server functions
 - [ ] Meta and Google Search Console integrations
 - [ ] Storefront event collection (isolated and lightweight)
@@ -38,9 +40,23 @@ The dashboard currently uses clearly labelled preview data. It is not yet connec
 - Hosting: to be selected before deployment. Neon is the data/backend platform, not the static frontend host.
 - Domain target: `growth.embsparkly.com`.
 
-## Local preview
+## Run locally
 
-Open `index.html` in a browser or serve the repository root with any static development server. The dashboard is a UI preview and does not require credentials.
+1. Install the current Node.js LTS release.
+2. Clone this private repository with GitHub Desktop and open the folder in VS Code.
+3. Copy `.env.example` to `.env.local`.
+4. In the VS Code terminal, run:
+
+   ```bash
+   npm install
+   npm run dev
+   ```
+
+5. Open `http://localhost:5173`.
+
+The Vite development server bundles the Neon Auth browser SDK. Do not open `index.html` directly with `file://`.
+
+The dashboard currently displays preview placeholders. It requires a verified Neon Auth account to enter. The initial owner sign-up is temporarily enabled for local setup; disable new sign-ups after the owner account has been created and before public deployment.
 
 ## Security
 
