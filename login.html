@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#173d32">
+  <meta name="description" content="Sign in to EMB SPARKLY Growth Intelligence">
+  <title>Sign in | EMB SPARKLY Growth</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/icon.svg">
+  <link rel="stylesheet" href="/assets/css/app.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+  <main class="auth-page">
+    <section class="auth-aside">
+      <a class="auth-brand" href="/login.html">
+        <span class="brand-mark">E</span>
+        <span class="brand-copy"><strong>EMB SPARKLY</strong><small>GROWTH INTELLIGENCE</small></span>
+      </a>
+      <div class="auth-hero">
+        <div class="auth-kicker">YOUR BUSINESS, IN FOCUS</div>
+        <h1>Turn good work into <span>measurable growth.</span></h1>
+        <p>A private workspace for understanding your audience, seeing what is working, and planning your next move with confidence.</p>
+      </div>
+      <div class="auth-aside-foot">A clearer view. Better decisions. <span>✦</span></div>
+    </section>
+
+    <section class="auth-main">
+      <div class="auth-card">
+        <div id="authForms">
+          <h2 id="authTitle">Welcome back</h2>
+          <p class="auth-intro" id="authIntro">Sign in to continue to your EMB SPARKLY business workspace.</p>
+          <div class="auth-tabs" role="tablist" aria-label="Account access">
+            <button class="auth-tab active" id="signInTab" type="button" role="tab" aria-selected="true">Sign in</button>
+            <button class="auth-tab" id="signUpTab" type="button" role="tab" aria-selected="false">Create owner account</button>
+          </div>
+
+          <form class="auth-form" id="signInForm">
+            <div class="auth-field"><label for="signInEmail">Email address</label><input id="signInEmail" name="email" type="email" autocomplete="username" required></div>
+            <div class="auth-field"><label for="signInPassword">Password</label><input id="signInPassword" name="password" type="password" autocomplete="current-password" required minlength="8"></div>
+            <button class="auth-submit" type="submit">Sign in securely</button>
+          </form>
+
+          <form class="auth-form auth-hidden" id="signUpForm">
+            <div class="auth-field"><label for="signUpName">Your name</label><input id="signUpName" name="name" type="text" autocomplete="name" required maxlength="100"></div>
+            <div class="auth-field"><label for="signUpEmail">Email address</label><input id="signUpEmail" name="email" type="email" autocomplete="email" required></div>
+            <div class="auth-field"><label for="signUpPassword">Create password</label><input id="signUpPassword" name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128"></div>
+            <button class="auth-submit" type="submit">Create owner account</button>
+          </form>
+        </div>
+
+        <div id="verifyPanel" class="auth-hidden">
+          <a href="#" class="auth-back" id="backToSignIn">← Back to sign in</a>
+          <h2>Check your email</h2>
+          <p class="auth-intro">Enter the verification code sent to <strong id="verifyEmailLabel"></strong>.</p>
+          <form class="auth-form" id="verifyForm">
+            <div class="auth-field"><label for="verifyCode">Verification code</label><input id="verifyCode" name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></div>
+            <button class="auth-submit" type="submit">Verify email</button>
+          </form>
+          <p class="auth-message" id="resendMessage" aria-live="polite"></p>
+          <button class="auth-back" type="button" id="resendCode">Resend code</button>
+        </div>
+
+        <p class="auth-message" id="authMessage" role="status" aria-live="polite"></p>
+        <p class="auth-note"><strong>Private business workspace.</strong> Account creation is for the initial owner setup only. New sign-ups will be closed after the owner account is registered.</p>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="/assets/js/login.js"></script>
+</body>
+</html>
