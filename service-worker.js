@@ -1,11 +1,15 @@
 "use strict";
 
-const CACHE_NAME = "emb-growth-shell-v1";
+const CACHE_NAME = "emb-growth-shell-v2";
 const APP_SHELL = [
   "/",
   "/index.html",
+  "/login.html",
+  "/assets/icon.svg",
   "/assets/css/app.css",
   "/assets/js/app.js",
+  "/assets/js/auth.js",
+  "/assets/js/login.js",
   "/manifest.webmanifest"
 ];
 
