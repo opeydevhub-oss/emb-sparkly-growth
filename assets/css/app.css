@@ -232,3 +232,7 @@ button { cursor: pointer; }
   .auth-aside-foot { display: none; }
   .auth-main { padding: 25px 14px 35px; }
 }
+
+.signout-button { min-height: 30px; padding: 0 10px; border: 1px solid #e4eae3; border-radius: 6px; background: #fff; color: #6c7b70; font-size: 9px; font-weight: 700; }
+.signout-button:hover { border-color: #cbd9cc; color: #1c4a38; }
+.signout-button:disabled { cursor: wait; opacity: .6; }
