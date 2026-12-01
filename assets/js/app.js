@@ -1,18 +1,47 @@
-(() => {
-  "use strict";
+import { auth } from "./auth.js";
 
-  const sidebar = document.getElementById("sidebar");
-  const menuButton = document.getElementById("menuButton");
-  const toast = document.getElementById("toast");
-  let toastTimer;
+const sidebar = document.getElementById("sidebar");
+const menuButton = document.getElementById("menuButton");
+const toast = document.getElementById("toast");
+let toastTimer;
 
-  function showToast(message) {
-    if (!toast) return;
-    toast.textContent = message;
-    toast.classList.add("show");
-    window.clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => toast.classList.remove("show"), 2800);
+function showToast(message) {
+  if (!toast) return;
+  toast.textContent = message;
+  toast.classList.add("show");
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => toast.classList.remove("show"), 2800);
+}
+
+async function requireSession() {
+  const { data, error } = await auth.getSession();
+  if (error || !data?.session) {
+    window.location.replace("/login.html");
+    return false;
   }
+
+  const userName = data.session.user?.name || data.session.user?.email || "Account";
+  const accountName = document.querySelector(".profile-row strong");
+  if (accountName) accountName.textContent = userName;
+  return true;
+}
+
+async function signOut() {
+  const button = document.getElementById("signOutButton");
+  if (button) button.disabled = true;
+  try {
+    const { error } = await auth.signOut();
+    if (error) throw error;
+    window.location.replace("/login.html");
+  } catch (error) {
+    showToast(error?.message || "Could not sign out. Please try again.");
+    if (button) button.disabled = false;
+  }
+}
+
+async function initDashboard() {
+  const hasSession = await requireSession();
+  if (!hasSession) return;
 
   menuButton?.addEventListener("click", () => {
     const isOpen = sidebar?.classList.toggle("open") ?? false;
@@ -38,18 +67,25 @@
 
   document.getElementById("connectButton")?.addEventListener("click", () => {
     document.getElementById("connections")?.scrollIntoView({ behavior: "smooth", block: "center" });
-    showToast("Source connections will be enabled after secure authentication is in place.");
+    showToast("Source connections will be enabled after the secure backend is ready.");
   });
 
   document.getElementById("exportButton")?.addEventListener("click", () => {
     showToast("Report export will be enabled when live reporting data is connected.");
   });
 
-  if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
+  document.getElementById("signOutButton")?.addEventListener("click", signOut);
+
+  if ("serviceWorker" in navigator && import.meta.env.PROD) {
     window.addEventListener("load", () => {
       navigator.serviceWorker.register("/service-worker.js").catch((error) => {
         console.info("PWA service worker was not registered:", error);
       });
     });
   }
-})();
+}
+
+initDashboard().catch((error) => {
+  console.error("Dashboard initialization failed:", error);
+  window.location.replace("/login.html");
+});
