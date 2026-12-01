@@ -10,6 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="icon" type="image/svg+xml" href="/assets/icon.svg">
   <link rel="stylesheet" href="/assets/css/app.css">
 </head>
 <body>
@@ -52,6 +53,7 @@
         <div class="breadcrumb">Workspace <span>/</span> <strong>Overview</strong></div>
         <div class="topbar-actions">
           <span class="preview-pill"><i></i> Preview environment</span>
+          <button class="signout-button" type="button" id="signOutButton">Sign out</button>
           <button class="icon-button" aria-label="Notifications">♧<b></b></button>
           <div class="top-avatar">ES</div>
         </div>
@@ -173,6 +175,6 @@
     </main>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="/assets/js/app.js" defer></script>
+  <script type="module" src="/assets/js/app.js"></script>
 </body>
 </html>
