@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@neon/functions": "^1.0.0",
     "jose": "^6.1.0",
     "pg": "^8.16.3"
   }
