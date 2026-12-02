@@ -24,12 +24,12 @@
       <div class="workspace-label">WORKSPACE</div>
       <nav class="main-nav">
         <a class="nav-link active" href="#overview"><span class="nav-icon">⌂</span> Overview</a>
-        <a class="nav-link" href="#opportunities"><span class="nav-icon">✦</span> Opportunities <span class="nav-count">0</span></a>
+        <a class="nav-link" href="#opportunities"><span class="nav-icon">✦</span> Opportunities <span class="nav-count" id="opportunityCount">0</span></a>
         <a class="nav-link" href="#campaigns"><span class="nav-icon">◫</span> Campaigns</a>
         <a class="nav-link" href="#website"><span class="nav-icon">◎</span> Website intelligence</a>
         <a class="nav-link" href="#search"><span class="nav-icon">⌕</span> Search intelligence</a>
         <a class="nav-link" href="#insights"><span class="nav-icon">✧</span> AI insights</a>
-        <a class="nav-link" href="#approvals"><span class="nav-icon">▤</span> Approvals <span class="nav-count gold">0</span></a>
+        <a class="nav-link" href="#approvals"><span class="nav-icon">▤</span> Approvals <span class="nav-count gold" id="approvalCount">0</span></a>
       </nav>
 
       <div class="sidebar-bottom">
@@ -52,7 +52,7 @@
         <button class="menu-button" id="menuButton" aria-label="Toggle navigation" aria-expanded="false">☰</button>
         <div class="breadcrumb">Workspace <span>/</span> <strong>Overview</strong></div>
         <div class="topbar-actions">
-          <span class="preview-pill"><i></i> Preview environment</span>
+          <span class="preview-pill" id="environmentStatus"><i></i> Preview environment</span>
           <button class="theme-toggle" type="button" id="themeToggle" aria-label="Switch to dark mode" aria-pressed="false"><span class="theme-toggle-icon" aria-hidden="true">☾</span><span class="theme-toggle-label">Dark mode</span></button>
           <button class="signout-button" type="button" id="signOutButton">Sign out</button>
           <button class="icon-button" aria-label="Notifications">♧<b></b></button>
@@ -75,8 +75,8 @@
 
         <div class="notice-bar">
           <span class="notice-icon">i</span>
-          <p><strong>Preview dashboard.</strong> These sample figures illustrate the workspace. Live business data will appear after secure integrations are configured.</p>
-          <span class="notice-label">DEMO DATA</span>
+          <p id="dataNotice"><strong>Preview dashboard.</strong> Live business data will appear here after secure connections are verified.</p>
+          <span class="notice-label" id="dataStatusLabel">DEMO DATA</span>
         </div>
 
         <section class="section-heading">
@@ -91,30 +91,30 @@
         <section class="metric-grid" aria-label="Business metrics preview">
           <article class="metric-card">
             <div class="metric-top"><span>Store visits</span><span class="metric-symbol green">↗</span></div>
-            <div class="metric-value">—</div>
-            <div class="metric-foot"><span class="muted-tag">Awaiting connection</span><span>Website analytics</span></div>
+            <div class="metric-value" id="visitsMetric">—</div>
+            <div class="metric-foot"><span class="muted-tag" id="visitsSource">Awaiting connection</span><span>Website analytics</span></div>
           </article>
           <article class="metric-card">
             <div class="metric-top"><span>Orders</span><span class="metric-symbol gold">▣</span></div>
-            <div class="metric-value">—</div>
-            <div class="metric-foot"><span class="muted-tag">Awaiting connection</span><span>Store data</span></div>
+            <div class="metric-value" id="ordersMetric">—</div>
+            <div class="metric-foot"><span class="muted-tag" id="ordersSource">Awaiting connection</span><span>Store data</span></div>
           </article>
           <article class="metric-card">
             <div class="metric-top"><span>Revenue</span><span class="metric-symbol green">$</span></div>
-            <div class="metric-value">—</div>
-            <div class="metric-foot"><span class="muted-tag">Awaiting connection</span><span>Order data</span></div>
+            <div class="metric-value" id="revenueMetric">—</div>
+            <div class="metric-foot"><span class="muted-tag" id="revenueSource">Awaiting connection</span><span>Paid orders only</span></div>
           </article>
           <article class="metric-card">
-            <div class="metric-top"><span>Social reach</span><span class="metric-symbol gold">◉</span></div>
-            <div class="metric-value">—</div>
-            <div class="metric-foot"><span class="muted-tag">Awaiting connection</span><span>Meta insights</span></div>
+            <div class="metric-top"><span>Search impressions</span><span class="metric-symbol gold">◉</span></div>
+            <div class="metric-value" id="searchImpressionsMetric">—</div>
+            <div class="metric-foot"><span class="muted-tag" id="searchSource">Awaiting connection</span><span>Google Search Console</span></div>
           </article>
         </section>
 
         <section class="content-grid">
           <article class="panel performance-panel" id="website">
             <div class="panel-heading">
-              <div><h3>Performance overview</h3><p>Website and sales performance will be charted here.</p></div>
+              <div><h3>Performance overview</h3><p id="performanceSummary">Website and sales performance will appear when live data is connected.</p></div>
               <button class="more-button" aria-label="More performance options">•••</button>
             </div>
             <div class="chart-empty">
@@ -131,7 +131,7 @@
               <div><div class="eyebrow">INTELLIGENCE</div><h3>Growth signals</h3><p>Recommendations based on connected business data.</p></div>
               <span class="sparkle-mark">✧</span>
             </div>
-            <div class="insight-empty">
+            <div class="insight-empty" id="insightContent">
               <div class="insight-orb">✦</div>
               <strong>No insights yet</strong>
               <p>Once your sources are connected, we'll surface useful patterns and practical growth opportunities.</p>
@@ -143,7 +143,7 @@
         <section class="bottom-grid">
           <article class="panel" id="opportunities">
             <div class="panel-heading"><div><h3>Priority opportunities</h3><p>High-value areas to review.</p></div><a class="text-link" href="#opportunities">View all →</a></div>
-            <div class="empty-list">
+            <div class="empty-list" id="opportunityContent">
               <div class="empty-list-icon">✧</div>
               <div><strong>Opportunity discovery is not connected yet</strong><p>Signals will appear here after source data is available.</p></div>
             </div>
@@ -158,11 +158,11 @@
         </section>
 
         <section class="panel connections-panel" id="connections">
-          <div class="panel-heading"><div><h3>Connected data sources</h3><p>Securely bring your business information into one workspace.</p></div><span class="connection-status"><i></i> Setup not started</span></div>
+          <div class="panel-heading"><div><h3>Connected data sources</h3><p>Securely bring your business information into one workspace.</p></div><span class="connection-status" id="connectionStatus"><i></i> Setup not started</span></div>
           <div class="source-grid">
-            <div class="source-item"><div class="source-logo meta-logo">M</div><div><strong>Meta</strong><small>Instagram and Facebook insights</small></div><span class="source-state">Not connected</span></div>
-            <div class="source-item"><div class="source-logo google-logo">G</div><div><strong>Google Search Console</strong><small>Search visibility and queries</small></div><span class="source-state">Not connected</span></div>
-            <div class="source-item"><div class="source-logo store-logo">E</div><div><strong>EMB SPARKLY Store</strong><small>Website events and order data</small></div><span class="source-state">Not connected</span></div>
+            <div class="source-item"><div class="source-logo meta-logo">M</div><div><strong>Meta</strong><small>Instagram and Facebook insights</small></div><span class="source-state" data-provider="meta">Not connected</span></div>
+            <div class="source-item"><div class="source-logo google-logo">G</div><div><strong>Google Search Console</strong><small>Search visibility and queries</small></div><span class="source-state" data-provider="google_search_console">Not connected</span></div>
+            <div class="source-item"><div class="source-logo store-logo">E</div><div><strong>EMB SPARKLY Store</strong><small>Website events and order data</small></div><span class="source-state" data-provider="storefront">Not connected</span></div>
           </div>
         </section>
 
