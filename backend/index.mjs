@@ -9,7 +9,7 @@ for (const key of requiredEnv) {
 }
 
 const jwks = createRemoteJWKSet(new URL(process.env.NEON_AUTH_JWKS_URL));
-const issuer = process.env.NEON_AUTH_BASE_URL.replace(/\/+$/, "");
+const issuer = new URL(process.env.NEON_AUTH_BASE_URL).origin;
 const allowedOrigins = new Set(
   (process.env.APP_ORIGINS || "https://opeydevhub-oss.github.io")
     .split(",")
