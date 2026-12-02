@@ -69,15 +69,12 @@ export default {
       const isOwner = await requireOwner(userId);
       if (!isOwner) return json({ error: "Forbidden" }, 403);
 
-      const [visits, orders, revenue, reach, opportunities, insights, approvals] =
+      const [visits, orders, revenue, opportunities, insights, approvals] =
         await Promise.all([
           pool.query("SELECT count(*)::int AS total FROM website_events"),
           pool.query("SELECT count(*)::int AS total FROM orders"),
           pool.query(
             "SELECT coalesce(sum(total), 0)::numeric(14,2)::text AS total, coalesce(max(currency), 'USD') AS currency FROM orders"
-          ),
-          pool.query(
-            "SELECT coalesce(sum((metadata->>'reach')::numeric), 0)::numeric(14,0)::text AS total FROM marketing_channels WHERE status = 'connected'"
           ),
           pool.query(
             "SELECT id, title, description, priority, status, discovered_at FROM opportunities WHERE status NOT IN ('dismissed', 'expired') ORDER BY discovered_at DESC LIMIT 5"
@@ -95,8 +92,7 @@ export default {
         metrics: {
           visits: visits.rows[0].total,
           orders: orders.rows[0].total,
-          revenue: revenue.rows[0],
-          socialReach: reach.rows[0].total
+          revenue: revenue.rows[0]
         },
         opportunities: opportunities.rows,
         insights: insights.rows,
