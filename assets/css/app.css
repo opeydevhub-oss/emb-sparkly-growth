@@ -211,7 +211,7 @@ button { cursor: pointer; }
 .auth-form { display: grid; gap: 13px; }
 .auth-field { display: grid; gap: 6px; }
 .auth-field label { color: #52655a; font-size: 10px; font-weight: 700; }
-.auth-field input { width: 100%; min-height: 43px; padding: 0 12px; border: 1px solid #e0e8df; border-radius: 7px; outline: none; background: #fff; color: #263a2f; font: 12px "DM Sans", sans-serif; transition: border-color .15s, box-shadow .15s; }
+.auth-field input { width: 100%; min-height: 43px; padding: 0 12px; border: 1px solid #e0e8df; border-radius: 7px; outline: none; background: #fff; color: #263a2f; font: 12px "Jost", sans-serif; transition: border-color .15s, box-shadow .15s; }
 .auth-field input:focus { border-color: #6f9277; box-shadow: 0 0 0 3px rgba(82,126,91,.1); }
 .auth-submit { width: 100%; min-height: 44px; margin-top: 4px; border: 0; border-radius: 7px; background: #173d32; color: #fff; font-size: 11px; font-weight: 700; transition: background .18s, transform .18s; }
 .auth-submit:hover { background: #245747; transform: translateY(-1px); }
