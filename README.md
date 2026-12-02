@@ -43,8 +43,8 @@ The dashboard currently uses clearly labelled preview data. It is not yet connec
 ## Run locally
 
 1. Install the current Node.js LTS release.
-2. Clone this private repository with GitHub Desktop and open the folder in VS Code.
-3. Copy `.env.example` to `.env.local`.
+2. Check out the `feature/secure-api-foundation` branch in GitHub Desktop (Current branch → choose `feature/secure-api-foundation`) and open the repository folder in VS Code.
+3. Copy `.env.example` to `.env.local` in the project root. The example points to the isolated development Neon branch, where email verification is disabled for initial setup. Do not replace it with production credentials.
 4. In the VS Code terminal, run:
 
    ```bash
@@ -56,7 +56,7 @@ The dashboard currently uses clearly labelled preview data. It is not yet connec
 
 The Vite development server bundles the Neon Auth browser SDK. Do not open `index.html` directly with `file://`.
 
-The dashboard currently displays preview placeholders. It requires a verified Neon Auth account to enter. The initial owner sign-up is temporarily enabled for local setup; disable new sign-ups after the owner account has been created and before public deployment.
+The dashboard currently displays preview placeholders. On the isolated development branch, create the initial owner account from the sign-up tab; email OTP verification is disabled there, so after account creation sign in with the same email and password if the session does not start automatically. This development workspace is not the production account. Restrict sign-ups after the owner account has been created and before public deployment.
 
 ## Security
 
