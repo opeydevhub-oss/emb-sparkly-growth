@@ -177,7 +177,18 @@ async function loadOverview(days = currentPeriod) {
   }
 
   try {
-    const token = await auth.getJWTToken();
+    let token = null;
+
+    if (typeof auth.token === "function") {
+      const tokenResult = await auth.token();
+      if (tokenResult?.error) throw tokenResult.error;
+      token = tokenResult?.data?.token || tokenResult?.token || null;
+    }
+
+    if (!token && typeof auth.getJWTToken === "function") {
+      token = await auth.getJWTToken();
+    }
+
     if (typeof token !== "string" || token.length < 20) {
       throw new Error("Your secure session token could not be retrieved. Please sign in again.");
     }
