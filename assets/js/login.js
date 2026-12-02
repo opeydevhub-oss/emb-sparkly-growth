@@ -84,12 +84,20 @@ signUpForm.addEventListener("submit", async (event) => {
   try {
     const { error } = await auth.signUp.email({ name, email, password });
     if (error) throw error;
-    pendingEmail = email;
-    $("verifyEmailLabel").textContent = email;
-    authForms.classList.add("auth-hidden");
-    verifyPanel.classList.remove("auth-hidden");
-    message("");
-    $("verifyCode").focus();
+
+    // Development branch has email verification disabled. If Neon creates a
+    // session immediately, enter the dashboard; otherwise sign in normally.
+    const { data: sessionData } = await auth.getSession();
+    if (sessionData?.session) {
+      window.location.replace("/");
+      return;
+    }
+
+    verifyPanel.classList.add("auth-hidden");
+    authForms.classList.remove("auth-hidden");
+    showMode("signin");
+    $("signInEmail").value = email;
+    message("Account created. Email verification is disabled in this development workspace. Sign in with your new password.", "success");
   } catch (error) {
     message(error?.message || "Account creation failed. Please try again.");
   } finally {
