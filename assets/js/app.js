@@ -39,35 +39,7 @@ async function signOut() {
   }
 }
 
-function initTheme() {
-  const toggle = document.getElementById("themeToggle");
-  const root = document.documentElement;
-  const savedTheme = localStorage.getItem("emb-growth-theme");
-  const prefersDark = window.matchMedia?.("(prefers-color-scheme: dark)").matches;
-  const applyTheme = (theme) => {
-    const isDark = theme === "dark";
-    root.dataset.theme = isDark ? "dark" : "light";
-    root.style.colorScheme = isDark ? "dark" : "light";
-    if (toggle) {
-      toggle.setAttribute("aria-pressed", String(isDark));
-      toggle.setAttribute("aria-label", isDark ? "Switch to light mode" : "Switch to dark mode");
-      const icon = toggle.querySelector(".theme-toggle-icon");
-      const label = toggle.querySelector(".theme-toggle-label");
-      if (icon) icon.textContent = isDark ? "☀" : "☾";
-      if (label) label.textContent = isDark ? "Light mode" : "Dark mode";
-    }
-  };
-
-  applyTheme(savedTheme || (prefersDark ? "dark" : "light"));
-  toggle?.addEventListener("click", () => {
-    const nextTheme = root.dataset.theme === "dark" ? "light" : "dark";
-    localStorage.setItem("emb-growth-theme", nextTheme);
-    applyTheme(nextTheme);
-  });
-}
-
 async function initDashboard() {
-  initTheme();
   const hasSession = await requireSession();
   if (!hasSession) return;
 
