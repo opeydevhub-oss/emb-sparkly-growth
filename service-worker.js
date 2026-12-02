@@ -1,16 +1,17 @@
 "use strict";
 
-const CACHE_NAME = "emb-growth-shell-v2";
+const CACHE_NAME = "emb-growth-shell-v3";
+const BASE_PATH = new URL(".", self.registration.scope).pathname;
 const APP_SHELL = [
-  "/",
-  "/index.html",
-  "/login.html",
-  "/assets/icon.svg",
-  "/assets/css/app.css",
-  "/assets/js/app.js",
-  "/assets/js/auth.js",
-  "/assets/js/login.js",
-  "/manifest.webmanifest"
+  BASE_PATH,
+  `${BASE_PATH}index.html`,
+  `${BASE_PATH}login.html`,
+  `${BASE_PATH}assets/icon.svg`,
+  `${BASE_PATH}assets/css/app.css`,
+  `${BASE_PATH}assets/js/app.js`,
+  `${BASE_PATH}assets/js/auth.js`,
+  `${BASE_PATH}assets/js/login.js`,
+  `${BASE_PATH}manifest.webmanifest`
 ];
 
 self.addEventListener("install", (event) => {
