@@ -2,6 +2,11 @@ name: Deploy Growth API (development)
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/deploy-growth-api.yml'
 
 permissions:
   contents: read
@@ -10,8 +15,10 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out repository
+      - name: Check out API source
         uses: actions/checkout@v4
+        with:
+          ref: production-ready-growth
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
