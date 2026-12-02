@@ -1,0 +1,28 @@
+name: Verify Growth dashboard build
+
+on:
+  push:
+    branches: [production-ready-growth]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build dashboard
+        run: npm run build
+        env:
+          VITE_NEON_AUTH_URL: https://ep-shy-bird-bht737aa.neonauth.c-10.eu-central-1.aws.neon.tech/neondb/auth
+          VITE_GROWTH_API_URL: https://br-sparkling-field-bh3u7v1i-growthapi.compute.c-10.eu-central-1.aws.neon.tech
