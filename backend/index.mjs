@@ -130,7 +130,7 @@ export default {
           [days]
         ),
         pool.query(
-          "SELECT coalesce(sum(clicks), 0)::int AS clicks, coalesce(sum(impressions), 0)::int AS impressions FROM search_metrics WHERE metric_date >= current_date - $1",
+          "SELECT coalesce(sum(clicks), 0)::int AS clicks, coalesce(sum(impressions), 0)::int AS impressions FROM search_metrics WHERE metric_date >= (current_date - ($1::integer * INTERVAL '1 day'))::date",
           [days]
         ),
         pool.query(
