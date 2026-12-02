@@ -177,15 +177,33 @@ async function loadOverview(days = currentPeriod) {
   }
 
   try {
-    const { data: sessionData, error: sessionError } = await auth.getSession();
-    if (sessionError) throw sessionError;
+    let token = null;
 
-    // Neon Auth adds the signed JWT to session.token on sign-in/refresh.
-    // Do not call auth.token(): that is the optional Better Auth /token endpoint.
-    const token = sessionData?.session?.token;
+    // Neon Managed Auth's default Better Auth client exposes /token.
+    // The SDK returns the JWT under data.token.
+    if (typeof auth.token === "function") {
+      try {
+        const tokenResult = await auth.token();
+        if (!tokenResult?.error) {
+          token = tokenResult?.data?.token || tokenResult?.token || null;
+        } else {
+          console.warn("Neon Auth token endpoint returned an error:", tokenResult.error);
+        }
+      } catch (tokenError) {
+        console.warn("Neon Auth token endpoint request failed:", tokenError);
+      }
+    }
+
+    // Fallback: the Neon SDK injects its JWT into the session after getSession().
+    if (!token) {
+      const { data: sessionData, error: sessionError } = await auth.getSession();
+      if (sessionError) throw sessionError;
+      token = sessionData?.session?.token || sessionData?.session?.access_token || null;
+    }
+
     const isJwt = typeof token === "string" && token.split(".").length === 3;
     if (!isJwt) {
-      throw new Error("Your signed-in session does not contain an API access token. Please sign out and sign in again.");
+      throw new Error("Your signed-in session does not contain a valid API access token. Please sign in again.");
     }
 
     const response = await fetch(apiUrl + "/api/overview?days=" + encodeURIComponent(String(days)), {
