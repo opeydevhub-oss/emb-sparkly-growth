@@ -43,3 +43,33 @@ jobs:
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: neon functions deploy growthapi --src backend
+
+      - name: Smoke test production API routes
+        run: |
+          node --input-type=module <<'NODE'
+          const base = "https://br-aged-recipe-bhlh0dw4-growthapi.compute.c-10.eu-central-1.aws.neon.tech";
+          const origin = "https://opeydevhub-oss.github.io";
+
+          const health = await fetch(base + "/health");
+          const healthText = await health.text();
+          console.log("/health:", health.status, healthText);
+          if (health.status !== 200) process.exit(1);
+
+          const preflight = await fetch(base + "/api/overview?days=30", {
+            method: "OPTIONS",
+            headers: {
+              Origin: origin,
+              "Access-Control-Request-Method": "GET",
+              "Access-Control-Request-Headers": "authorization"
+            }
+          });
+          console.log("API CORS preflight:", preflight.status, preflight.headers.get("access-control-allow-origin"));
+          if (preflight.status !== 204 || preflight.headers.get("access-control-allow-origin") !== origin) process.exit(1);
+
+          const protectedRoute = await fetch(base + "/api/overview?days=30", {
+            headers: { Origin: origin }
+          });
+          const protectedText = await protectedRoute.text();
+          console.log("/api/overview without credentials:", protectedRoute.status, protectedText);
+          if (protectedRoute.status !== 401) process.exit(1);
+          NODE
