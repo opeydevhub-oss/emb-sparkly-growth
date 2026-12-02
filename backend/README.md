@@ -1,30 +1,33 @@
-# Growth API foundation
+# Growth API
 
-This is the first server-side API slice for EMB SPARKLY Growth Intelligence.
+The API is deployed as a Neon Function from this directory. The Neon CLI bundles npm dependencies during deployment; uploading the source file alone is not enough.
 
 ## Endpoints
 
-- `GET /health` — public process health check; contains no business data.
-- `GET /api/overview` — requires a Neon Managed Auth bearer JWT and an `owner_profiles` row whose ID matches the JWT subject and whose role is `owner`.
+- `GET /health` — public health check; no business data.
+- `GET /api/overview?days=7|30|90` — requires a Neon Auth bearer JWT and an `owner_profiles` row matching the JWT subject with role `owner`.
 
-The overview endpoint is read-only. It returns counts and recent growth records from the existing PostgreSQL schema. No customer contact details, payment details, or raw integration credentials are returned.
+The overview is read-only. It returns aggregate metrics, recent opportunities and insights, approval counts, and safe connection status fields. It never returns OAuth tokens or customer contact/payment details.
 
-## Runtime environment
+## Runtime security
 
-Neon Functions injects:
+Neon injects `DATABASE_URL`, `NEON_AUTH_BASE_URL`, and `NEON_AUTH_JWKS_URL`. The handler verifies the JWT signature and exact issuer, checks the owner role, restricts browser origins, and uses read-only GET routes. The Postgres pool is attached to the Neon Functions lifecycle.
 
-- `DATABASE_URL`
-- `NEON_AUTH_BASE_URL`
-- `NEON_AUTH_JWKS_URL`
+All 19 application tables have RLS enabled with no browser policies. Browser code must call this API; it must not connect directly to Postgres.
 
-The handler verifies the JWT signature against the injected JWKS and checks the issuer. It then performs a separate owner authorization check. A valid sign-in alone does not grant business-data access.
+## Deploy from the repository
 
-## Important setup still required
+The function bundle must be built by the Neon CLI so dependencies are included. The GitHub Actions workflow in `.github/workflows/deploy-growth-api.yml` can do this after the repository secret `NEON_API_KEY` is configured.
 
-1. Create and verify the authorised owner's Neon Auth account.
-2. Add that Auth user's exact ID to `owner_profiles` with role `owner` through a controlled setup step.
-3. Configure the frontend origin and CORS when the frontend hosting origin is selected.
-4. Deploy this function to a development branch and test unauthenticated, non-owner, and owner requests.
-5. Review and migrate the RLS baseline to production only after the API path is verified.
+Target development branch: `growth-api-dev` (`br-sparkling-field-bh3u7v1i`).
 
-Do not place database credentials, OAuth tokens, Gemini keys, or other secrets in browser code or Git.
+## Owner setup still required
+
+1. The authorised EMB SPARKLY owner signs up through the production login page and completes email verification.
+2. Confirm the account is the correct business owner.
+3. Add that user's exact Neon Auth ID to `owner_profiles` with role `owner` using a controlled admin step. Do not grant owner role automatically to the first public signup.
+4. Test unauthenticated, signed-in non-owner, and owner requests before production API deployment.
+
+## Business platform integrations
+
+Meta, Google Search Console, and storefront connections require the business owner's OAuth consent and provider credentials. Tokens must stay server-side in encrypted storage or a managed secret store. Never put access tokens in browser code, Git, or screenshots.
