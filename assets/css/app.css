@@ -418,3 +418,26 @@ html[data-theme="dark"] .empty-list-icon.gold-bg { background: #403824; color: #
   .theme-toggle { padding: 0 8px; }
   .theme-toggle-label { display: none; }
 }
+
+
+/* Live data lists */
+.insight-list,
+.opportunity-list { display: grid; gap: 10px; margin: 15px 0 4px; }
+.insight-item,
+.opportunity-item { padding: 12px 13px; border: 1px solid #e6ece5; border-radius: 9px; background: rgba(255,255,255,.72); }
+.insight-item strong,
+.opportunity-item strong { display: block; color: #294b39; font-size: 12px; line-height: 1.45; }
+.insight-item p,
+.opportunity-item p { margin: 6px 0 0; color: #718176; font-size: 11px; line-height: 1.6; }
+.insight-item .insight-recommendation { color: #45694f; font-weight: 600; }
+.opportunity-priority { display: inline-flex; margin-top: 8px; padding: 4px 7px; border-radius: 20px; background: #f3eee1; color: #8a7040; font-size: 9px; font-weight: 700; text-transform: capitalize; }
+.source-state.is-connected { color: #2e7045; font-weight: 700; }
+.connection-status.has-connections { color: #2e7045; }
+html[data-theme="dark"] .insight-item,
+html[data-theme="dark"] .opportunity-item { background: #24342b; border-color: #3a4b40; }
+html[data-theme="dark"] .insight-item strong,
+html[data-theme="dark"] .opportunity-item strong { color: #e0e9e1; }
+html[data-theme="dark"] .insight-item p,
+html[data-theme="dark"] .opportunity-item p { color: #b0beb3; }
+html[data-theme="dark"] .source-state.is-connected,
+html[data-theme="dark"] .connection-status.has-connections { color: #a8d4b1; }

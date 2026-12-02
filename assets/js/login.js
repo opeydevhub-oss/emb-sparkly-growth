@@ -11,6 +11,7 @@ const authMessage = $("authMessage");
 const authForms = $("authForms");
 const verifyPanel = $("verifyPanel");
 let pendingEmail = "";
+const dashboardUrl = new URL("./", window.location.href).toString();
 
 function message(text, kind = "") {
   authMessage.textContent = text;
@@ -37,14 +38,14 @@ function showMode(mode) {
   signUpForm.classList.toggle("auth-hidden", !isSignUp);
   authTitle.textContent = isSignUp ? "Create your owner account" : "Welcome back";
   authIntro.textContent = isSignUp
-    ? "Set up the first owner account for your private business workspace."
+    ? "Set up the authorised owner account for this private business workspace."
     : "Sign in to continue to your EMB SPARKLY business workspace.";
   message("");
 }
 
 async function redirectIfSignedIn() {
   const { data } = await auth.getSession();
-  if (data?.session) window.location.replace("/");
+  if (data?.session) window.location.replace(dashboardUrl);
 }
 redirectIfSignedIn().catch(() => {});
 
@@ -59,10 +60,16 @@ signInForm.addEventListener("submit", async (event) => {
   busy(button, true);
   message("");
   try {
-    const { data, error } = await auth.signIn.email({ email, password, rememberMe: true, callbackURL: "/" });
+    const { error } = await auth.signIn.email({
+      email,
+      password,
+      rememberMe: true,
+      callbackURL: dashboardUrl
+    });
     if (error) throw error;
-    if (!data?.session) throw new Error("Sign-in did not return an active session. Please try again.");
-    window.location.replace("/");
+    const { data: sessionData } = await auth.getSession();
+    if (!sessionData?.session) throw new Error("Sign-in did not return an active session. Please try again.");
+    window.location.replace(dashboardUrl);
   } catch (error) {
     message(error?.message || "Sign-in failed. Check your details and try again.");
     busy(button, false);
@@ -82,8 +89,15 @@ signUpForm.addEventListener("submit", async (event) => {
   busy(button, true, "Creating account…");
   message("");
   try {
-    const { error } = await auth.signUp.email({ name, email, password });
+    const { data, error } = await auth.signUp.email({ name, email, password });
     if (error) throw error;
+
+    const session = data?.session || (await auth.getSession()).data?.session;
+    if (session) {
+      window.location.replace(dashboardUrl);
+      return;
+    }
+
     pendingEmail = email;
     $("verifyEmailLabel").textContent = email;
     authForms.classList.add("auth-hidden");
@@ -108,7 +122,7 @@ $("verifyForm").addEventListener("submit", async (event) => {
     if (error) throw error;
     const { data } = await auth.getSession();
     if (data?.session) {
-      window.location.replace("/");
+      window.location.replace(dashboardUrl);
     } else {
       verifyPanel.classList.add("auth-hidden");
       authForms.classList.remove("auth-hidden");
