@@ -176,6 +176,37 @@
     </main>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script>
+    (() => {
+      const root = document.documentElement;
+      const toggle = document.getElementById("themeToggle");
+      const readTheme = () => {
+        try { return localStorage.getItem("emb-growth-theme"); } catch { return null; }
+      };
+      const saveTheme = (theme) => {
+        try { localStorage.setItem("emb-growth-theme", theme); } catch { /* Theme still works for this page view. */ }
+      };
+      const applyTheme = (theme) => {
+        const dark = theme === "dark";
+        root.dataset.theme = dark ? "dark" : "light";
+        root.style.colorScheme = dark ? "dark" : "light";
+        if (toggle) {
+          toggle.setAttribute("aria-pressed", String(dark));
+          toggle.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
+          const icon = toggle.querySelector(".theme-toggle-icon");
+          const label = toggle.querySelector(".theme-toggle-label");
+          if (icon) icon.textContent = dark ? "☀" : "☾";
+          if (label) label.textContent = dark ? "Light mode" : "Dark mode";
+        }
+      };
+      const stored = readTheme();
+      applyTheme(stored || (window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+      toggle?.addEventListener("click", () => {
+        applyTheme(root.dataset.theme === "dark" ? "light" : "dark");
+        saveTheme(root.dataset.theme);
+      });
+    })();
+  </script>
   <script type="module" src="./assets/js/app.js"></script>
 </body>
 </html>
