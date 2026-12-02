@@ -16,7 +16,7 @@ function showToast(message) {
 async function requireSession() {
   const { data, error } = await auth.getSession();
   if (error || !data?.session) {
-    window.location.replace("/login.html");
+    window.location.replace("./login.html");
     return false;
   }
 
@@ -32,7 +32,7 @@ async function signOut() {
   try {
     const { error } = await auth.signOut();
     if (error) throw error;
-    window.location.replace("/login.html");
+    window.location.replace("./login.html");
   } catch (error) {
     showToast(error?.message || "Could not sign out. Please try again.");
     if (button) button.disabled = false;
@@ -78,7 +78,7 @@ async function initDashboard() {
 
   if ("serviceWorker" in navigator && import.meta.env.PROD) {
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("/service-worker.js").catch((error) => {
+      navigator.serviceWorker.register("./service-worker.js").catch((error) => {
         console.info("PWA service worker was not registered:", error);
       });
     });
@@ -87,5 +87,5 @@ async function initDashboard() {
 
 initDashboard().catch((error) => {
   console.error("Dashboard initialization failed:", error);
-  window.location.replace("/login.html");
+  window.location.replace("./login.html");
 });
