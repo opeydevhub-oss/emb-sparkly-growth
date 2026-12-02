@@ -1,4 +1,4 @@
-name: Build and deploy EMB SPARKLY Growth
+name: Build and deploy EMB SPARKLY Growth (Vite)
 
 on:
   push:
@@ -11,7 +11,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: github-pages
+  group: emb-sparkly-growth-vite-pages
   cancel-in-progress: true
 
 jobs:
