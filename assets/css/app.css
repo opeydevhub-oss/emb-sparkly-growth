@@ -236,3 +236,79 @@ button { cursor: pointer; }
 .signout-button { min-height: 30px; padding: 0 10px; border: 1px solid #e4eae3; border-radius: 6px; background: #fff; color: #6c7b70; font-size: 9px; font-weight: 700; }
 .signout-button:hover { border-color: #cbd9cc; color: #1c4a38; }
 .signout-button:disabled { cursor: wait; opacity: .6; }
+
+
+/* Accessibility: improve dashboard text readability */
+body {
+  font-size: 16px;
+  line-height: 1.6;
+}
+.brand-copy strong { font-size: 14px; }
+.brand-copy small,
+.workspace-label,
+.eyebrow,
+.notice-label,
+.metric-foot,
+.profile-row small,
+.nav-count,
+.connection-status,
+.source-item small,
+.source-state,
+.approval-status,
+.footer,
+.auth-kicker,
+.auth-aside-foot,
+.auth-note,
+.auth-back {
+  font-size: 11px;
+}
+.breadcrumb,
+.preview-pill,
+.profile-row strong,
+.welcome-subtitle,
+.button,
+.notice-bar p,
+.section-heading p,
+.panel-heading p,
+.period-option,
+.metric-top,
+.chart-legend,
+.chart-empty p,
+.insight-empty p,
+.chart-empty a,
+.text-link,
+.empty-list p,
+.source-item strong,
+.approval-copy p,
+.toast,
+.auth-intro,
+.auth-tab,
+.auth-field label,
+.auth-message,
+.signout-button,
+.support-card p,
+.support-card a,
+.panel-link {
+  font-size: 13px;
+}
+.support-card strong,
+.section-heading h2,
+.panel-heading h3,
+.chart-empty strong,
+.insight-empty strong,
+.empty-list strong,
+.approval-copy h3 {
+  font-size: 18px;
+}
+.welcome-row h1 { font-size: clamp(32px, 3.4vw, 42px); }
+.metric-value { font-size: 29px; }
+.auth-hero p { font-size: 15px; }
+.auth-card h2 { font-size: 27px; }
+.auth-field input { font-size: 15px; }
+.auth-submit { font-size: 14px; }
+@media (max-width: 760px) {
+  body { font-size: 16px; }
+  .welcome-row h1 { font-size: 34px; }
+  .metric-value { font-size: 26px; }
+  .auth-hero p { font-size: 14px; }
+}
