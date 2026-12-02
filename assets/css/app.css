@@ -238,12 +238,13 @@ button { cursor: pointer; }
 .signout-button:disabled { cursor: wait; opacity: .6; }
 
 
-/* Accessibility: improve dashboard text readability */
+/* Readability refinement: balanced sizes, stronger contrast, crisp text */
 body {
-  font-size: 16px;
-  line-height: 1.6;
+  font-size: 15px;
+  line-height: 1.55;
+  text-rendering: optimizeLegibility;
 }
-.brand-copy strong { font-size: 14px; }
+.brand-copy strong { font-size: 15px; }
 .brand-copy small,
 .workspace-label,
 .eyebrow,
@@ -260,7 +261,8 @@ body {
 .auth-aside-foot,
 .auth-note,
 .auth-back {
-  font-size: 11px;
+  font-size: 12px;
+  line-height: 1.5;
 }
 .breadcrumb,
 .preview-pill,
@@ -289,7 +291,8 @@ body {
 .support-card p,
 .support-card a,
 .panel-link {
-  font-size: 13px;
+  font-size: 14px;
+  line-height: 1.55;
 }
 .support-card strong,
 .section-heading h2,
@@ -298,17 +301,20 @@ body {
 .insight-empty strong,
 .empty-list strong,
 .approval-copy h3 {
-  font-size: 18px;
+  font-size: 19px;
+  line-height: 1.35;
 }
-.welcome-row h1 { font-size: clamp(32px, 3.4vw, 42px); }
-.metric-value { font-size: 29px; }
-.auth-hero p { font-size: 15px; }
-.auth-card h2 { font-size: 27px; }
+.welcome-row h1 { font-size: clamp(30px, 3vw, 38px); line-height: 1.18; }
+.metric-value { font-size: 28px; line-height: 1.2; }
+.auth-hero p { font-size: 15px; line-height: 1.7; }
+.auth-card h2 { font-size: 25px; }
 .auth-field input { font-size: 15px; }
 .auth-submit { font-size: 14px; }
+button, input, select, textarea { font: inherit; }
+button { font-weight: 600; }
 @media (max-width: 760px) {
-  body { font-size: 16px; }
-  .welcome-row h1 { font-size: 34px; }
-  .metric-value { font-size: 26px; }
+  body { font-size: 15px; }
+  .welcome-row h1 { font-size: 30px; }
+  .metric-value { font-size: 25px; }
   .auth-hero p { font-size: 14px; }
 }
