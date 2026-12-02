@@ -177,15 +177,15 @@ async function loadOverview(days = currentPeriod) {
   }
 
   try {
-    const { data: tokenData, error: tokenError } = await auth.token();
-    if (tokenError || !tokenData?.token) {
+    const token = await auth.getJWTToken();
+    if (typeof token !== "string" || token.length < 20) {
       throw new Error("Your secure session token could not be retrieved. Please sign in again.");
     }
 
-    const response = await fetch(`${apiUrl}/api/overview?days=${days}`, {
+    const response = await fetch(apiUrl + "/api/overview?days=" + encodeURIComponent(String(days)), {
       method: "GET",
       headers: {
-        Authorization: `Bearer ${tokenData.token}`,
+        Authorization: "Bearer " + token,
         Accept: "application/json"
       }
     });
