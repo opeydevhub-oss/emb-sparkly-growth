@@ -1,17 +1,17 @@
 {
-  "id": "/",
+  "id": "./",
   "name": "EMB SPARKLY Growth Intelligence",
   "short_name": "EMB Growth",
   "description": "A private growth and marketing workspace for EMB SPARKLY.",
-  "start_url": "/",
-  "scope": "/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#f6f8f5",
   "theme_color": "#173d32",
   "orientation": "portrait-primary",
   "icons": [
     {
-      "src": "/assets/icon.svg",
+      "src": "./assets/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"
