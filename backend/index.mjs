@@ -55,7 +55,11 @@ async function authenticate(request) {
     return typeof payload.sub === "string" && payload.sub.length > 0
       ? payload.sub
       : null;
-  } catch {
+  } catch (error) {
+    console.warn("Neon Auth JWT verification failed", {
+      name: error?.name || "UnknownError",
+      code: error?.code || "UNKNOWN"
+    });
     return null;
   }
 }
