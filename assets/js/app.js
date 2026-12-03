@@ -333,7 +333,7 @@ function navigateTo(viewName, updateUrl = true) {
   if (updateUrl && window.location.hash !== `#${view}`) {
     window.history.pushState({ view }, "", `#${view}`);
   }
-  window.scrollTo({ top: 0, behavior: "instant" });
+  window.scrollTo({ top: 0, behavior: "auto" });
 }
 
 async function connectMeta() {
@@ -508,16 +508,16 @@ async function initDashboard() {
     }).format(new Date()).toUpperCase();
   }
 
-  handleMetaOAuthReturn();
-  await loadOverview(30);
-
+  // Register immediately rather than waiting for the load event after the API
+  // request; the load event may already have fired by then.
   if ("serviceWorker" in navigator && import.meta.env.PROD) {
-    window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./service-worker.js", { updateViaCache: "none" }).catch((error) => {
-        console.info("PWA service worker was not registered:", error);
-      });
+    navigator.serviceWorker.register("./service-worker.js", { updateViaCache: "none" }).catch((error) => {
+      console.info("PWA service worker was not registered:", error);
     });
   }
+
+  handleMetaOAuthReturn();
+  await loadOverview(30);
 }
 
 initDashboard().catch((error) => {
