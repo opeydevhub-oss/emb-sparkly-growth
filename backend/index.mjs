@@ -258,8 +258,8 @@ async function handleMetaOAuthCallback(request, url) {
 
     const businessToken = await exchangeMetaAuthorizationCode(code);
 
-    const metaUser = await graphGet("me", {
-      fields: "id,name",
+    const metaBusinessIdentity = await graphGet("me", {
+      fields: "id,client_business_id",
       access_token: businessToken.access_token
     });
     const pages = await listManagedPages(businessToken.access_token);
@@ -289,11 +289,11 @@ async function handleMetaOAuthCallback(request, url) {
       facebook_page_name: page.name,
       instagram_business_account_id: instagram.id,
       instagram_username: instagram.username,
-      meta_user_id: metaUser.id,
-      meta_user_name: metaUser.name || null,
+      meta_system_user_id: metaBusinessIdentity.id,
+      client_business_id: metaBusinessIdentity.client_business_id || null,
       auth_method: "facebook_login_for_business",
       login_configuration_id: META_LOGIN_CONFIG_ID,
-      token_type: "system_user",
+      token_type: "business_integration_system_user",
       token_expires_in: businessToken.expires_in || null,
       graph_api_version: META_GRAPH_VERSION,
       connected_at: new Date().toISOString()
