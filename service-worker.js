@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "emb-growth-shell-v6";
+const CACHE_NAME = "emb-growth-shell-v7";
 const BASE_PATH = new URL(".", self.registration.scope).pathname;
 const APP_SHELL = [
   BASE_PATH,
@@ -48,6 +48,23 @@ self.addEventListener("fetch", (event) => {
           return response;
         })
         .catch(() => caches.match(request).then((cached) => cached || caches.match(`${BASE_PATH}index.html`)))
+    );
+    return;
+  }
+
+  // JavaScript and CSS must check the network first. Otherwise an updated
+  // HTML shell can load an old cached module with new controls but no handlers.
+  if (request.destination === "script" || request.destination === "style") {
+    event.respondWith(
+      fetch(request, { cache: "no-store" })
+        .then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match(request, { ignoreSearch: true }))
     );
     return;
   }
