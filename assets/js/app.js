@@ -219,11 +219,11 @@ function renderSocialInsights(rows = [], periodDays = 30) {
     { platform: "facebook", name: "page_post_engagements", label: "Facebook post engagements", mode: "sum" },
     { platform: "facebook", name: "page_follows", label: "Facebook follows", mode: "latest" },
     { platform: "facebook", name: "page_total_media_view_unique", label: "Facebook unique media viewers", mode: "latest" },
-    { platform: "instagram", name: "views", label: "Instagram views", mode: "sum" },
-    { platform: "instagram", name: "total_interactions", label: "Instagram interactions", mode: "sum" },
+    { platform: "instagram", name: "views", label: "Instagram views", mode: "latest", rangeTotal: true },
+    { platform: "instagram", name: "total_interactions", label: "Instagram interactions", mode: "latest", rangeTotal: true },
     { platform: "instagram", name: "reach", label: "Instagram daily reach", mode: "latest" },
     { platform: "instagram", name: "follower_count", label: "Instagram followers", mode: "latest" },
-    { platform: "instagram", name: "accounts_engaged", label: "Instagram accounts engaged", mode: "latest" }
+    { platform: "instagram", name: "accounts_engaged", label: "Instagram accounts engaged", mode: "latest", rangeTotal: true }
   ];
 
   const byKey = new Map();
@@ -261,9 +261,11 @@ function renderSocialInsights(rows = [], periodDays = 30) {
     number.textContent = formatNumber(value);
     const foot = document.createElement("div");
     foot.className = "metric-foot";
-    foot.textContent = metric.mode === "sum"
-      ? "Recorded across the last " + periodDays + " days"
-      : "Latest daily value · " + latest.metric_date;
+    foot.textContent = metric.rangeTotal
+      ? "Rolling " + Math.min(periodDays, 30) + "-day total · through " + latest.metric_date
+      : metric.mode === "sum"
+        ? "Recorded across the last " + periodDays + " days"
+        : "Latest daily value · " + latest.metric_date;
 
     card.append(top, number, foot);
     target.append(card);
