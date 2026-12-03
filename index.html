@@ -16,20 +16,20 @@
 <body>
   <div class="app-shell">
     <aside class="sidebar" id="sidebar" aria-label="Main navigation">
-      <a class="brand" href="#overview" aria-label="EMB SPARKLY Growth home">
+      <a class="brand" href="#overview" data-view-link="overview" aria-label="EMB SPARKLY Growth home">
         <span class="brand-mark">E</span>
         <span class="brand-copy"><strong>EMB SPARKLY</strong><small>GROWTH INTELLIGENCE</small></span>
       </a>
 
       <div class="workspace-label">WORKSPACE</div>
       <nav class="main-nav">
-        <a class="nav-link active" href="#overview"><span class="nav-icon">⌂</span> Overview</a>
-        <a class="nav-link" href="#opportunities"><span class="nav-icon">✦</span> Opportunities <span class="nav-count" id="opportunityCount">0</span></a>
-        <a class="nav-link" href="#campaigns"><span class="nav-icon">◫</span> Campaigns</a>
-        <a class="nav-link" href="#website"><span class="nav-icon">◎</span> Website intelligence</a>
-        <a class="nav-link" href="#search"><span class="nav-icon">⌕</span> Search intelligence</a>
-        <a class="nav-link" href="#insights"><span class="nav-icon">✧</span> AI insights</a>
-        <a class="nav-link" href="#approvals"><span class="nav-icon">▤</span> Approvals <span class="nav-count gold" id="approvalCount">0</span></a>
+        <a class="nav-link active" href="#overview" data-view-link="overview"><span class="nav-icon">⌂</span> Overview</a>
+        <a class="nav-link" href="#opportunities" data-view-link="opportunities"><span class="nav-icon">✦</span> Opportunities <span class="nav-count" id="opportunityCount">0</span></a>
+        <a class="nav-link" href="#campaigns" data-view-link="campaigns"><span class="nav-icon">◫</span> Campaigns</a>
+        <a class="nav-link" href="#website" data-view-link="website"><span class="nav-icon">◎</span> Website intelligence</a>
+        <a class="nav-link" href="#search" data-view-link="search"><span class="nav-icon">⌕</span> Search intelligence</a>
+        <a class="nav-link" href="#insights" data-view-link="insights"><span class="nav-icon">✧</span> AI insights</a>
+        <a class="nav-link" href="#approvals" data-view-link="approvals"><span class="nav-icon">▤</span> Approvals <span class="nav-count gold" id="approvalCount">0</span></a>
       </nav>
 
       <div class="sidebar-bottom">
@@ -37,7 +37,7 @@
           <span class="support-spark">✦</span>
           <strong>Your growth, in one place.</strong>
           <p>Connect your business data to turn activity into clear next steps.</p>
-          <a href="#connections">Explore connections <span>→</span></a>
+          <a href="#connections" data-view-link="connections">Explore connections <span>→</span></a>
         </div>
         <div class="profile-row">
           <div class="avatar">ES</div>
@@ -50,7 +50,7 @@
     <main class="main-content" id="overview">
       <header class="topbar">
         <button class="menu-button" id="menuButton" aria-label="Toggle navigation" aria-expanded="false">☰</button>
-        <div class="breadcrumb">Workspace <span>/</span> <strong>Overview</strong></div>
+        <div class="breadcrumb">Workspace <span>/</span> <strong id="breadcrumbTitle">Overview</strong></div>
         <div class="topbar-actions">
           <span class="preview-pill" id="environmentStatus"><i></i> Preview environment</span>
           <button class="theme-toggle" type="button" id="themeToggle" aria-label="Switch to dark mode" aria-pressed="false"><span class="theme-toggle-icon" aria-hidden="true">☾</span><span class="theme-toggle-label">Dark mode</span></button>
@@ -61,114 +61,111 @@
       </header>
 
       <div class="page-wrap">
-        <section class="welcome-row">
-          <div>
-            <div class="eyebrow">TUESDAY, DECEMBER 1, 2026</div>
-            <h1>Good afternoon<span class="period">.</span></h1>
-            <p class="welcome-subtitle">A clearer view of what's moving your business forward.</p>
+        <section class="workspace-view is-active" id="overview" data-view="overview" aria-labelledby="overviewTitle">
+          <div class="welcome-row">
+            <div>
+              <div class="eyebrow" id="todayLabel">BUSINESS OVERVIEW</div>
+              <h1 id="overviewTitle">Good afternoon<span class="period">.</span></h1>
+              <p class="welcome-subtitle">A clearer view of what's moving your business forward.</p>
+            </div>
+            <div class="welcome-actions">
+              <button class="button button-light" type="button" id="refreshButton">↻ <span>Refresh data</span></button>
+              <button class="button button-primary" type="button" id="connectButton">＋ <span>Connect a source</span></button>
+            </div>
           </div>
-          <div class="welcome-actions">
-            <button class="button button-light" type="button" id="exportButton">↓ <span>Export report</span></button>
-            <button class="button button-primary" type="button" id="connectButton">＋ <span>Connect a source</span></button>
+
+          <div class="notice-bar" id="dataNoticeBar" data-state="loading" aria-live="polite">
+            <span class="notice-icon">i</span>
+            <p id="dataNotice">Connecting securely to your live business data…</p>
+            <span class="notice-label" id="dataStatusLabel">CONNECTING</span>
           </div>
+
+          <section class="section-heading">
+            <div><h2>Business snapshot</h2><p>Your verified performance data at a glance.</p></div>
+            <div class="period-switch" role="group" aria-label="Select reporting period">
+              <button class="period-option" data-period="7" type="button">7 days</button>
+              <button class="period-option selected" data-period="30" type="button">30 days</button>
+              <button class="period-option" data-period="90" type="button">90 days</button>
+            </div>
+          </section>
+
+          <section class="metric-grid" aria-label="Business metrics">
+            <article class="metric-card"><div class="metric-top"><span>Store visits</span><span class="metric-symbol green">↗</span></div><div class="metric-value" id="visitsMetric">Loading…</div><div class="metric-foot"><span class="muted-tag" id="visitsSource">Connecting</span><span>Website analytics</span></div></article>
+            <article class="metric-card"><div class="metric-top"><span>Orders</span><span class="metric-symbol gold">▣</span></div><div class="metric-value" id="ordersMetric">Loading…</div><div class="metric-foot"><span class="muted-tag" id="ordersSource">Connecting</span><span>Store data</span></div></article>
+            <article class="metric-card"><div class="metric-top"><span>Revenue</span><span class="metric-symbol green">$</span></div><div class="metric-value" id="revenueMetric">Loading…</div><div class="metric-foot"><span class="muted-tag" id="revenueSource">Connecting</span><span>Paid orders only</span></div></article>
+            <article class="metric-card"><div class="metric-top"><span>Search impressions</span><span class="metric-symbol gold">◉</span></div><div class="metric-value" id="searchImpressionsMetric">Loading…</div><div class="metric-foot"><span class="muted-tag" id="searchSource">Connecting</span><span>Google Search Console</span></div></article>
+          </section>
+
+          <section class="content-grid">
+            <article class="panel performance-panel">
+              <div class="panel-heading"><div><h3>Performance overview</h3><p id="performanceSummary">Your live performance summary will appear here.</p></div><span class="panel-kicker">PERFORMANCE</span></div>
+              <div class="chart-empty" id="performanceEmpty"><div class="chart-icon">⌁</div><strong>Performance timeline</strong><p>Trend charts will appear when a connected source provides daily performance records.</p></div>
+              <div class="chart-legend"><span><i class="legend-dot visits"></i> Visits</span><span><i class="legend-dot orders"></i> Orders</span><span class="chart-period">Last 30 days</span></div>
+            </article>
+            <article class="panel insight-panel">
+              <div class="panel-heading"><div><div class="eyebrow">INTELLIGENCE</div><h3>Latest growth signals</h3><p>Insights generated from available business data.</p></div><span class="sparkle-mark">✧</span></div>
+              <div class="insight-empty" id="overviewInsightContent"><div class="insight-orb">✦</div><strong>Waiting for verified insights</strong><p>Insights will appear here when sufficient connected data is available.</p></div>
+              <button class="text-link view-action" type="button" data-view-link="insights">Open AI insights →</button>
+            </article>
+          </section>
+
+          <section class="bottom-grid">
+            <article class="panel">
+              <div class="panel-heading"><div><h3>Priority opportunities</h3><p>Actions identified from business activity.</p></div><button class="text-link view-action" type="button" data-view-link="opportunities">View all →</button></div>
+              <div class="empty-list" id="overviewOpportunityContent"><div class="empty-list-icon">✧</div><div><strong>Loading opportunities</strong><p>Checking your business workspace.</p></div></div>
+            </article>
+            <article class="panel">
+              <div class="panel-heading"><div><h3>Connected sources</h3><p>Accounts and platforms feeding this workspace.</p></div><button class="text-link view-action" type="button" data-view-link="connections">Manage →</button></div>
+              <div class="connection-summary" id="overviewConnectionSummary">Checking connection status…</div>
+              <button class="button button-primary view-action" type="button" data-view-link="connections">Manage connections</button>
+            </article>
+          </section>
         </section>
 
-        <div class="notice-bar">
-          <span class="notice-icon">i</span>
-          <p id="dataNotice"><strong>Preview dashboard.</strong> Live business data will appear here after secure connections are verified.</p>
-          <span class="notice-label" id="dataStatusLabel">DEMO DATA</span>
-        </div>
-
-        <section class="section-heading">
-          <div><h2>Business snapshot</h2><p>Your key performance indicators at a glance.</p></div>
-          <div class="period-switch" role="group" aria-label="Select reporting period">
-            <button class="period-option" data-period="7">7 days</button>
-            <button class="period-option selected" data-period="30">30 days</button>
-            <button class="period-option" data-period="90">90 days</button>
-          </div>
+        <section class="workspace-view" id="opportunities" data-view="opportunities" hidden aria-labelledby="opportunitiesTitle">
+          <div class="view-heading"><div><div class="eyebrow">GROWTH WORKSPACE</div><h1 id="opportunitiesTitle">Opportunities</h1><p>Prioritised actions based on verified business activity.</p></div><span class="view-count" id="opportunitiesPageCount">0 open</span></div>
+          <article class="panel page-panel"><div class="panel-heading"><div><h3>Priority opportunities</h3><p>Review each item and decide what deserves attention.</p></div></div><div class="opportunity-list" id="opportunityContent"><div class="empty-list"><div class="empty-list-icon">✧</div><div><strong>Loading opportunities</strong><p>Connecting to your workspace.</p></div></div></div></article>
         </section>
 
-        <section class="metric-grid" aria-label="Business metrics preview">
-          <article class="metric-card">
-            <div class="metric-top"><span>Store visits</span><span class="metric-symbol green">↗</span></div>
-            <div class="metric-value" id="visitsMetric">—</div>
-            <div class="metric-foot"><span class="muted-tag" id="visitsSource">Awaiting connection</span><span>Website analytics</span></div>
-          </article>
-          <article class="metric-card">
-            <div class="metric-top"><span>Orders</span><span class="metric-symbol gold">▣</span></div>
-            <div class="metric-value" id="ordersMetric">—</div>
-            <div class="metric-foot"><span class="muted-tag" id="ordersSource">Awaiting connection</span><span>Store data</span></div>
-          </article>
-          <article class="metric-card">
-            <div class="metric-top"><span>Revenue</span><span class="metric-symbol green">$</span></div>
-            <div class="metric-value" id="revenueMetric">—</div>
-            <div class="metric-foot"><span class="muted-tag" id="revenueSource">Awaiting connection</span><span>Paid orders only</span></div>
-          </article>
-          <article class="metric-card">
-            <div class="metric-top"><span>Search impressions</span><span class="metric-symbol gold">◉</span></div>
-            <div class="metric-value" id="searchImpressionsMetric">—</div>
-            <div class="metric-foot"><span class="muted-tag" id="searchSource">Awaiting connection</span><span>Google Search Console</span></div>
-          </article>
+        <section class="workspace-view" id="campaigns" data-view="campaigns" hidden aria-labelledby="campaignsTitle">
+          <div class="view-heading"><div><div class="eyebrow">MARKETING WORKSPACE</div><h1 id="campaignsTitle">Campaigns</h1><p>Plan promotions and keep campaign activity organised.</p></div><span class="view-count">WORKSPACE</span></div>
+          <div class="campaign-intro panel"><div class="campaign-icon">◫</div><div><h3>Your campaign desk</h3><p>This area is ready for campaign planning. Campaign creation, scheduling and performance tracking have not yet been connected to the live backend, so no campaign records are being shown as real.</p><button class="button button-primary view-action" type="button" data-view-link="connections">Connect business sources</button></div></div>
+          <div class="bottom-grid campaign-tiles"><article class="panel"><div class="eyebrow">01 · PLANNING</div><h3>Campaign briefs</h3><p>Define the offer, audience, dates and success measures before a campaign is prepared.</p><span class="feature-state">Setup pending</span></article><article class="panel"><div class="eyebrow">02 · APPROVAL</div><h3>Review before launch</h3><p>Campaign content and spend should remain under owner approval.</p><span class="feature-state">Approval-first workflow</span></article><article class="panel"><div class="eyebrow">03 · REPORTING</div><h3>Campaign performance</h3><p>Performance reporting will appear when campaign sources and daily records are connected.</p><span class="feature-state">Awaiting data connection</span></article></div>
         </section>
 
-        <section class="content-grid">
-          <article class="panel performance-panel" id="website">
-            <div class="panel-heading">
-              <div><h3>Performance overview</h3><p id="performanceSummary">Website and sales performance will appear when live data is connected.</p></div>
-              <button class="more-button" aria-label="More performance options">•••</button>
-            </div>
-            <div class="chart-empty">
-              <div class="chart-icon">⌁</div>
-              <strong>Your performance story starts here</strong>
-              <p>Connect website analytics and order data to see visits, orders, and revenue trends together.</p>
-              <a href="#connections">Set up data sources <span>→</span></a>
-            </div>
-            <div class="chart-legend"><span><i class="legend-dot visits"></i> Visits</span><span><i class="legend-dot orders"></i> Orders</span><span class="chart-period">Last 30 days</span></div>
-          </article>
-
-          <article class="panel insight-panel" id="insights">
-            <div class="panel-heading">
-              <div><div class="eyebrow">INTELLIGENCE</div><h3>Growth signals</h3><p>Recommendations based on connected business data.</p></div>
-              <span class="sparkle-mark">✧</span>
-            </div>
-            <div class="insight-empty" id="insightContent">
-              <div class="insight-orb">✦</div>
-              <strong>No insights yet</strong>
-              <p>Once your sources are connected, we'll surface useful patterns and practical growth opportunities.</p>
-            </div>
-            <a class="panel-link" href="#opportunities">Explore opportunities <span>→</span></a>
-          </article>
+        <section class="workspace-view" id="website" data-view="website" hidden aria-labelledby="websiteTitle">
+          <div class="view-heading"><div><div class="eyebrow">STORE PERFORMANCE</div><h1 id="websiteTitle">Website intelligence</h1><p>Traffic and order indicators reported by the connected EMB SPARKLY store.</p></div><span class="view-count">LIVE METRICS</span></div>
+          <section class="metric-grid metric-grid-three"><article class="metric-card"><div class="metric-top"><span>Store visits</span><span class="metric-symbol green">↗</span></div><div class="metric-value" id="websiteVisits">—</div><div class="metric-foot">Selected period</div></article><article class="metric-card"><div class="metric-top"><span>Orders</span><span class="metric-symbol gold">▣</span></div><div class="metric-value" id="websiteOrders">—</div><div class="metric-foot">Non-cancelled, non-refunded</div></article><article class="metric-card"><div class="metric-top"><span>Paid revenue</span><span class="metric-symbol green">$</span></div><div class="metric-value" id="websiteRevenue">—</div><div class="metric-foot">Paid orders only</div></article></section>
+          <article class="panel page-panel"><div class="panel-heading"><div><h3>Website activity</h3><p id="websitePeriodSummary">Live period summary will appear here.</p></div></div><div class="detail-empty"><strong>Daily activity breakdown is not available yet</strong><p>The current data connection provides totals. A daily timeline will be added when event-level reporting is available.</p></div></article>
         </section>
 
-        <section class="bottom-grid">
-          <article class="panel" id="opportunities">
-            <div class="panel-heading"><div><h3>Priority opportunities</h3><p>High-value areas to review.</p></div><a class="text-link" href="#opportunities">View all →</a></div>
-            <div class="empty-list" id="opportunityContent">
-              <div class="empty-list-icon">✧</div>
-              <div><strong>Opportunity discovery is not connected yet</strong><p>Signals will appear here after source data is available.</p></div>
-            </div>
-          </article>
-          <article class="panel" id="campaigns">
-            <div class="panel-heading"><div><h3>Campaign workspace</h3><p>Plan and monitor marketing activity.</p></div><a class="text-link" href="#campaigns">Open workspace →</a></div>
-            <div class="empty-list">
-              <div class="empty-list-icon gold-bg">◫</div>
-              <div><strong>Your campaign desk is ready</strong><p>Campaign drafts and assets will be managed here. Publishing will always require approval.</p></div>
-            </div>
-          </article>
+        <section class="workspace-view" id="search" data-view="search" hidden aria-labelledby="searchTitle">
+          <div class="view-heading"><div><div class="eyebrow">SEARCH VISIBILITY</div><h1 id="searchTitle">Search intelligence</h1><p>Understand how people discover EMB SPARKLY through search.</p></div><span class="view-count" id="searchConnectionBadge">SOURCE NOT CONNECTED</span></div>
+          <section class="metric-grid"><article class="metric-card"><div class="metric-top"><span>Search impressions</span><span class="metric-symbol gold">◉</span></div><div class="metric-value" id="searchPageImpressions">—</div><div class="metric-foot">Selected period</div></article><article class="metric-card"><div class="metric-top"><span>Search clicks</span><span class="metric-symbol green">↗</span></div><div class="metric-value" id="searchPageClicks">—</div><div class="metric-foot">Selected period</div></article></section>
+          <article class="panel page-panel"><div class="panel-heading"><div><h3>Search performance</h3><p id="searchPeriodSummary">Google Search Console data will be shown here.</p></div></div><div class="detail-empty" id="searchEmpty"><strong>Connect Google Search Console</strong><p>Search queries, clicks and impressions can be analysed once the Search Console account is connected.</p><button class="button button-primary view-action" type="button" data-view-link="connections">Open connections</button></div></article>
         </section>
 
-        <section class="panel connections-panel" id="connections">
-          <div class="panel-heading"><div><h3>Connected data sources</h3><p>Securely bring your business information into one workspace.</p></div><span class="connection-status" id="connectionStatus"><i></i> Setup not started</span></div>
-          <div class="source-grid">
-            <div class="source-item meta-source"><div class="source-logo meta-logo">M</div><div><strong>Meta</strong><small>Instagram and Facebook insights</small></div><span class="source-state" data-provider="meta">Not connected</span><button type="button" class="source-connect" id="connectMetaButton">Connect with Meta</button></div>
-            <div class="source-item"><div class="source-logo google-logo">G</div><div><strong>Google Search Console</strong><small>Search visibility and queries</small></div><span class="source-state" data-provider="google_search_console">Not connected</span></div>
-            <div class="source-item"><div class="source-logo store-logo">E</div><div><strong>EMB SPARKLY Store</strong><small>Website events and order data</small></div><span class="source-state" data-provider="storefront">Not connected</span></div>
-          </div>
+        <section class="workspace-view" id="insights" data-view="insights" hidden aria-labelledby="insightsTitle">
+          <div class="view-heading"><div><div class="eyebrow">BUSINESS INTELLIGENCE</div><h1 id="insightsTitle">AI insights</h1><p>Recommendations grounded in available EMB SPARKLY business data.</p></div><span class="view-count">VERIFIED RECORDS</span></div>
+          <article class="panel page-panel"><div class="panel-heading"><div><h3>Growth insights</h3><p>Each insight includes a summary and a practical next step when available.</p></div></div><div class="insight-empty" id="insightContent"><div class="insight-orb">✦</div><strong>No verified insights yet</strong><p>Connect your business sources and insights will appear when enough data is available.</p></div></article>
         </section>
 
-        <section class="panel approvals-panel" id="approvals">
-          <div class="approval-copy"><div class="approval-icon">✓</div><div><h3>You stay in control</h3><p>AI can prepare recommendations and campaign drafts. Nothing gets published, sent, or spent without your approval.</p></div></div>
-          <span class="approval-status">MANUAL APPROVAL ENABLED BY DESIGN</span>
+        <section class="workspace-view" id="approvals" data-view="approvals" hidden aria-labelledby="approvalsTitle">
+          <div class="view-heading"><div><div class="eyebrow">OWNER CONTROL</div><h1 id="approvalsTitle">Approvals</h1><p>Keep publishing, messaging and spending decisions under your control.</p></div><span class="view-count" id="approvalsPageCount">0 pending</span></div>
+          <article class="panel approval-workspace"><div class="approval-icon">✓</div><div><h3>Manual approval is enabled</h3><p>The workspace is designed so recommendations and campaign drafts require your approval before anything is published, sent or spent.</p><p id="approvalDetail">Checking pending approvals…</p></div></article>
+          <article class="panel page-panel"><div class="detail-empty"><strong>Approval request details are not available in this dashboard view yet</strong><p>The API currently reports the number of pending approvals, but does not yet return the individual request records.</p></div></article>
+        </section>
+
+        <section class="workspace-view" id="connections" data-view="connections" hidden aria-labelledby="connectionsTitle">
+          <div class="view-heading"><div><div class="eyebrow">ACCOUNT INTEGRATIONS</div><h1 id="connectionsTitle">Connected sources</h1><p>Manage the business platforms supplying data to this workspace.</p></div><span class="view-count" id="connectionPageCount">0 of 3 connected</span></div>
+          <article class="panel page-panel connections-panel"><div class="panel-heading"><div><h3>Available connections</h3><p>Authorise only the platforms EMB SPARKLY uses.</p></div><span class="connection-status" id="connectionStatus"><i></i> Checking status</span></div>
+            <div class="source-grid">
+              <div class="source-item meta-source"><div class="source-logo meta-logo">M</div><div><strong>Meta</strong><small>Facebook Page and Instagram insights</small></div><span class="source-state" data-provider="meta">Checking…</span><button type="button" class="source-connect" id="connectMetaButton">Connect with Meta</button></div>
+              <div class="source-item"><div class="source-logo google-logo">G</div><div><strong>Google Search Console</strong><small>Search visibility and queries</small></div><span class="source-state" data-provider="google_search_console">Not connected</span><button type="button" class="source-connect secondary-connect" disabled>Setup coming next</button></div>
+              <div class="source-item"><div class="source-logo store-logo">E</div><div><strong>EMB SPARKLY Store</strong><small>Website events and order data</small></div><span class="source-state" data-provider="storefront">Not connected</span><button type="button" class="source-connect secondary-connect" disabled>Connected through store setup</button></div>
+            </div>
+          </article>
+          <div class="integration-note"><strong>Meta access is read-only.</strong> This connection is for Facebook Page and Instagram account insights. It does not request publishing, messaging or advertising access.</div>
         </section>
 
         <footer class="footer"><span>© 2026 EMB SPARKLY Growth Intelligence</span><span>Private business workspace <i></i> Built for clarity</span></footer>
@@ -207,6 +204,6 @@
       });
     })();
   </script>
-  <script type="module" src="./assets/js/app.js"></script>
+  <script type="module" src="./assets/js/app.js?v=20261203-workspace-1"></script>
 </body>
 </html>
