@@ -53,11 +53,21 @@ jobs:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: neon checkout production --no-env-pull
 
-      - name: Bundle and deploy production API with Meta secret
+      - name: Bundle and deploy production API with integration credentials
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           META_APP_SECRET: ${{ secrets.META_APP_SECRET }}
-        run: neon functions deploy growthapi --src backend --env "META_APP_SECRET=$META_APP_SECRET"
+          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+        run: |
+          ARGS=(--env "META_APP_SECRET=$META_APP_SECRET")
+          if [ -n "$GOOGLE_OAUTH_CLIENT_ID" ]; then
+            ARGS+=(--env "GOOGLE_OAUTH_CLIENT_ID=$GOOGLE_OAUTH_CLIENT_ID")
+          fi
+          if [ -n "$GOOGLE_OAUTH_CLIENT_SECRET" ]; then
+            ARGS+=(--env "GOOGLE_OAUTH_CLIENT_SECRET=$GOOGLE_OAUTH_CLIENT_SECRET")
+          fi
+          neon functions deploy growthapi --src backend "${ARGS[@]}"
 
       - name: Smoke test production API routes
         run: |
@@ -103,4 +113,20 @@ jobs:
           });
           console.log("Meta start without credentials:", startWithoutLogin.status);
           if (startWithoutLogin.status !== 401) process.exit(1);
+
+          const googleCallback = await fetch(base + "/google/oauth/callback", { redirect: "manual" });
+          const googleCallbackLocation = googleCallback.headers.get("location") || "";
+          console.log("Google callback route:", googleCallback.status, googleCallbackLocation);
+          if (googleCallback.status !== 302 || !googleCallbackLocation.includes("google_connection=")) process.exit(1);
+
+          const googleStartWithoutLogin = await fetch(base + "/google/oauth/start", {
+            method: "POST",
+            headers: {
+              Origin: origin,
+              "Content-Type": "application/json"
+            },
+            body: "{}"
+          });
+          console.log("Google start without credentials:", googleStartWithoutLogin.status);
+          if (googleStartWithoutLogin.status !== 401) process.exit(1);
           NODE
