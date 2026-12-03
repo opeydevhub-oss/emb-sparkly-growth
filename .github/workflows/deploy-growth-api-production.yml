@@ -1,4 +1,4 @@
-name: Deploy Growth API (production)
+name: Deploy Growth API (production) # Includes Meta OAuth route checks
 
 on:
   workflow_dispatch:
@@ -72,4 +72,20 @@ jobs:
           const protectedText = await protectedRoute.text();
           console.log("/api/overview without credentials:", protectedRoute.status, protectedText);
           if (protectedRoute.status !== 401) process.exit(1);
+
+          const callback = await fetch(base + "/meta/oauth/callback", { redirect: "manual" });
+          const callbackLocation = callback.headers.get("location") || "";
+          console.log("Meta callback route:", callback.status, callbackLocation);
+          if (callback.status !== 302 || !callbackLocation.includes("meta_connection=")) process.exit(1);
+
+          const startWithoutLogin = await fetch(base + "/meta/oauth/start", {
+            method: "POST",
+            headers: {
+              Origin: origin,
+              "Content-Type": "application/json"
+            },
+            body: "{}"
+          });
+          console.log("Meta start without credentials:", startWithoutLogin.status);
+          if (startWithoutLogin.status !== 401) process.exit(1);
           NODE
