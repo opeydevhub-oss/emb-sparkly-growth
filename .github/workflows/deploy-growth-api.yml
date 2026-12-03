@@ -1,4 +1,4 @@
-name: Deploy Growth API (production)
+name: Deploy Growth API (development)
 
 on:
   workflow_dispatch:
@@ -33,10 +33,10 @@ jobs:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: neon link --project-id steep-queen-11193493 --no-env-pull -y
 
-      - name: Select production branch
+      - name: Select development branch
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-        run: neon checkout production --no-env-pull
+        run: neon checkout growth-api-dev --no-env-pull
 
       - name: Install backend dependencies
         run: npm install --prefix backend --no-audit --no-fund
