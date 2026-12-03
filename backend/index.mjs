@@ -703,7 +703,7 @@ async function handleGoogleSearchSync(request) {
           for (const row of rows) {
             const keys = Array.isArray(row.keys) ? row.keys : [];
             const metricDate = keys[0];
-            if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(metricDate || ""))) continue;
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(String(metricDate || ""))) continue;
             const queryText = group.name === "query" ? String(keys[1] || "") : "__all_queries__";
             const pageUrl = group.name === "page" ? String(keys[1] || "") : "__all_pages__";
             const countryCode = "ALL";
