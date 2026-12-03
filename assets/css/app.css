@@ -545,3 +545,14 @@ html[data-theme="dark"] .connection-summary { color: #c6d9ca; }
   .approval-workspace { flex-direction: column; }
   .page-panel { padding: 16px; }
 }
+
+
+/* Google Search Console query report */
+.search-query-table-wrap { width: 100%; overflow-x: auto; margin-top: 15px; border: 1px solid var(--line); border-radius: 9px; }
+.search-query-table { width: 100%; min-width: 650px; border-collapse: collapse; text-align: left; }
+.search-query-table th { padding: 11px 13px; background: var(--canvas); color: var(--muted); font-size: 10px; font-weight: 700; white-space: nowrap; }
+.search-query-table td { padding: 11px 13px; border-top: 1px solid var(--line); color: var(--ink); font-size: 11px; white-space: nowrap; }
+.search-query-table td:not(:first-child), .search-query-table th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+.search-query-table .search-query-text { max-width: 340px; overflow: hidden; text-overflow: ellipsis; text-align: left; font-weight: 600; }
+html[data-theme="dark"] .search-query-table th { background: #293a30; color: #aab8ae; }
+html[data-theme="dark"] .search-query-table td { color: #d0ddd3; border-color: var(--line); }
