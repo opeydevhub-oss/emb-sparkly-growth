@@ -16,7 +16,7 @@ jobs:
       - name: Check out API source
         uses: actions/checkout@v4
         with:
-          ref: main
+          ref: production-ready-growth
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
