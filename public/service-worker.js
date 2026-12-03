@@ -1,17 +1,11 @@
 "use strict";
 
-const CACHE_NAME = "emb-growth-shell-v8";
+const CACHE_NAME = "emb-growth-shell-v9";
 const BASE_PATH = new URL(".", self.registration.scope).pathname;
 const APP_SHELL = [
   BASE_PATH,
   `${BASE_PATH}index.html`,
-  `${BASE_PATH}login.html`,
-  `${BASE_PATH}assets/icon.svg`,
-  `${BASE_PATH}assets/css/app.css`,
-  `${BASE_PATH}assets/js/app.js`,
-  `${BASE_PATH}assets/js/auth.js`,
-  `${BASE_PATH}assets/js/login.js`,
-  `${BASE_PATH}manifest.webmanifest`
+  `${BASE_PATH}login.html`
 ];
 
 async function networkFirst(request) {
