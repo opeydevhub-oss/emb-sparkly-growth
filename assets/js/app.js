@@ -184,6 +184,18 @@ function renderConnections(items = []) {
   setText("connectionPageCount", summary);
   setText("overviewConnectionSummary", summary);
 
+  const googleConnected = byProvider.get("google_search_console")?.status === "connected";
+  const googleButton = document.getElementById("connectGoogleSearchButton");
+  if (googleButton) {
+    googleButton.textContent = googleConnected ? "Sync search data" : "Connect Google Search Console";
+    googleButton.dataset.action = googleConnected ? "sync" : "connect";
+  }
+  const googleSyncButton = document.getElementById("syncGoogleSearchButton");
+  if (googleSyncButton) {
+    googleSyncButton.disabled = !googleConnected;
+    googleSyncButton.textContent = googleConnected ? "Sync search data" : "Connect Search Console first";
+  }
+
   const metaConnected = byProvider.get("meta")?.status === "connected";
   const metaButton = document.getElementById("connectMetaButton");
   if (metaButton) {
@@ -195,6 +207,74 @@ function renderConnections(items = []) {
     syncButton.disabled = !metaConnected;
     syncButton.textContent = metaConnected ? "Sync insights" : "Connect Meta first";
   }
+}
+
+function renderSearchQueries(rows = [], connected = false) {
+  const target = document.getElementById("searchQueryContent");
+  const empty = document.getElementById("searchEmpty");
+  if (!target) return;
+
+  target.replaceChildren();
+  if (empty) empty.hidden = connected;
+
+  if (!connected) {
+    target.hidden = true;
+    return;
+  }
+
+  target.hidden = false;
+  if (!rows.length) {
+    target.className = "detail-empty";
+    const strong = document.createElement("strong");
+    strong.textContent = "No search query rows returned yet";
+    const paragraph = document.createElement("p");
+    paragraph.textContent = "Search Console is connected. Google may need more time to provide finalized query data for this property.";
+    target.append(strong, paragraph);
+    return;
+  }
+
+  target.className = "search-query-table-wrap";
+  const table = document.createElement("table");
+  table.className = "search-query-table";
+  const thead = document.createElement("thead");
+  const headerRow = document.createElement("tr");
+  ["Search query", "Clicks", "Impressions", "CTR", "Avg. position"].forEach((label) => {
+    const th = document.createElement("th");
+    th.textContent = label;
+    headerRow.append(th);
+  });
+  thead.append(headerRow);
+  const tbody = document.createElement("tbody");
+
+  rows.slice(0, 20).forEach((item) => {
+    const tr = document.createElement("tr");
+    const query = document.createElement("td");
+    query.className = "search-query-text";
+    query.textContent = item.query_text || "—";
+    tr.append(query);
+
+    const clicks = document.createElement("td");
+    clicks.textContent = formatNumber(item.clicks);
+    tr.append(clicks);
+
+    const impressions = document.createElement("td");
+    impressions.textContent = formatNumber(item.impressions);
+    tr.append(impressions);
+
+    const ctr = document.createElement("td");
+    ctr.textContent = (Number(item.ctr || 0) * 100).toFixed(2) + "%";
+    tr.append(ctr);
+
+    const position = document.createElement("td");
+    position.textContent = Number.isFinite(Number(item.average_position))
+      ? Number(item.average_position).toFixed(1)
+      : "—";
+    tr.append(position);
+    tbody.append(tr);
+  });
+
+  table.append(thead, tbody);
+  target.append(table);
 }
 
 function renderSocialInsights(rows = [], periodDays = 30) {
@@ -328,10 +408,11 @@ function renderOverview(payload) {
   );
   setText("searchConnectionBadge", searchConnection ? "CONNECTED" : "SOURCE NOT CONNECTED");
   const searchEmpty = document.getElementById("searchEmpty");
-  if (searchEmpty && searchConnection) {
-    searchEmpty.querySelector("strong").textContent = "Search Console is connected";
-    searchEmpty.querySelector("p").textContent = "Search clicks and impressions are shown above. Detailed query reporting will appear when query records are synced.";
+  if (searchEmpty && !searchConnection) {
+    searchEmpty.querySelector("strong").textContent = "Connect Google Search Console";
+    searchEmpty.querySelector("p").textContent = "Search queries, clicks and impressions can be analysed once the Search Console account is connected.";
   }
+  renderSearchQueries(payload.searchQueries || [], searchConnection);
 
   renderInsights(payload.insights || []);
   renderSocialInsights(payload.socialInsights || [], payload.periodDays || currentPeriod);
@@ -443,6 +524,155 @@ function navigateTo(viewName, updateUrl = true) {
     window.history.pushState({ view }, "", `#${view}`);
   }
   window.scrollTo({ top: 0, behavior: "auto" });
+}
+
+async function handleGoogleSearchAction() {
+  const connected = currentOverview?.connections?.some(
+    (item) => item.provider === "google_search_console" && item.status === "connected"
+  );
+  if (connected) return syncGoogleSearchConsole();
+  return connectGoogleSearchConsole();
+}
+
+async function connectGoogleSearchConsole() {
+  const button = document.getElementById("connectGoogleSearchButton");
+  if (button?.disabled) return;
+  const message = document.getElementById("connectionActionMessage");
+  const originalLabel = button?.textContent || "Connect Google Search Console";
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Preparing Google sign-in…";
+  }
+  if (message) {
+    message.textContent = "Preparing secure, read-only Google Search Console authorisation…";
+    message.dataset.state = "loading";
+  }
+
+  try {
+    if (!apiUrl) throw new Error("The live API address is not configured.");
+    const token = await getSessionToken();
+    if (!token) throw new Error("Your secure session is not ready. Please sign in again.");
+
+    const response = await fetch(apiUrl + "/google/oauth/start", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + token,
+        "Content-Type": "application/json",
+        Accept: "application/json"
+      },
+      body: "{}",
+      cache: "no-store"
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.error || "Google Search Console connection could not start.");
+    if (!payload.authorizeUrl) throw new Error("Google did not return an authorisation link.");
+
+    if (message) {
+      message.textContent = "Google authorisation is opening…";
+      message.dataset.state = "success";
+    }
+    window.location.assign(payload.authorizeUrl);
+  } catch (error) {
+    const problem = error?.message || "Could not connect Google Search Console.";
+    if (message) {
+      message.textContent = problem;
+      message.dataset.state = "error";
+    }
+    showToast(problem);
+    if (button) {
+      button.disabled = false;
+      button.textContent = originalLabel;
+    }
+  }
+}
+
+async function syncGoogleSearchConsole() {
+  const buttons = [
+    document.getElementById("connectGoogleSearchButton"),
+    document.getElementById("syncGoogleSearchButton")
+  ].filter(Boolean);
+  const message = document.getElementById("connectionActionMessage");
+  buttons.forEach((button) => {
+    button.disabled = true;
+    button.textContent = "Syncing…";
+  });
+  if (message) {
+    message.textContent = "Importing Google Search Console clicks, impressions, pages and queries…";
+    message.dataset.state = "loading";
+  }
+
+  try {
+    if (!apiUrl) throw new Error("The live API address is not configured.");
+    const token = await getSessionToken();
+    if (!token) throw new Error("Your secure session has expired. Please sign in again.");
+
+    const response = await fetch(apiUrl + "/api/google-search-console/sync", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + token,
+        "Content-Type": "application/json",
+        Accept: "application/json"
+      },
+      body: JSON.stringify({ days: currentPeriod }),
+      cache: "no-store"
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.error || "Search Console sync failed (" + response.status + ").");
+
+    if (message) {
+      message.textContent = payload.warnings?.length
+        ? "Search data synced with some unavailable reports: " + payload.warnings.slice(0, 2).join("; ")
+        : "Google Search Console synced successfully. " + formatNumber(payload.recordsWritten) + " records saved.";
+      message.dataset.state = payload.warnings?.length ? "warning" : "success";
+    }
+    showToast("Google Search Console sync completed.");
+    await loadOverview(currentPeriod, { keepPrevious: true });
+  } catch (error) {
+    const problem = error?.message || "Could not sync Google Search Console.";
+    if (message) {
+      message.textContent = problem;
+      message.dataset.state = "error";
+    }
+    showToast(problem);
+  } finally {
+    const connected = currentOverview?.connections?.some(
+      (item) => item.provider === "google_search_console" && item.status === "connected"
+    );
+    buttons.forEach((button) => {
+      button.disabled = button.id === "syncGoogleSearchButton" && !connected;
+      button.textContent = connected ? "Sync search data" : "Connect Google Search Console";
+    });
+  }
+}
+
+function handleGoogleOAuthReturn() {
+  const params = new URLSearchParams(window.location.search);
+  const status = params.get("google_connection");
+  if (!status) return false;
+
+  const messages = {
+    connected: "Google Search Console is connected to EMB SPARKLY.",
+    cancelled: "Google Search Console connection was cancelled.",
+    setup_required: "Google connection setup is incomplete. The server needs its Google OAuth client ID and secret.",
+    invalid_state: "This Google connection link expired. Please start again.",
+    property_not_found: "The Google account authorised successfully, but it does not have access to the EMB SPARKLY Search Console property.",
+    offline_access_missing: "Google did not provide a refresh token. Reconnect and approve offline access.",
+    token_exchange_failed: "Google could not complete authorisation. Please try again.",
+    failed: "Google Search Console connection failed. Please try again."
+  };
+  const message = messages[status] || "Google Search Console connection could not be completed.";
+  showToast(message);
+  const actionMessage = document.getElementById("connectionActionMessage");
+  if (actionMessage) {
+    actionMessage.textContent = message;
+    actionMessage.dataset.state = status === "connected" ? "success" : "error";
+  }
+  navigateTo("connections", false);
+  params.delete("google_connection");
+  const query = params.toString();
+  const cleanUrl = window.location.pathname + (query ? "?" + query : "") + window.location.hash;
+  window.history.replaceState({}, document.title, cleanUrl);
+  return true;
 }
 
 async function syncMetaInsights() {
@@ -678,6 +908,8 @@ async function initDashboard() {
 
   document.getElementById("connectMetaButton")?.addEventListener("click", handleMetaAction);
   document.getElementById("syncMetaInsightsButton")?.addEventListener("click", syncMetaInsights);
+  document.getElementById("connectGoogleSearchButton")?.addEventListener("click", handleGoogleSearchAction);
+  document.getElementById("syncGoogleSearchButton")?.addEventListener("click", syncGoogleSearchConsole);
   document.getElementById("connectButton")?.addEventListener("click", () => navigateTo("connections"));
   document.getElementById("refreshButton")?.addEventListener("click", () => loadOverview(currentPeriod));
   document.getElementById("exportButton")?.addEventListener("click", exportReport);
@@ -699,6 +931,7 @@ async function initDashboard() {
   }
 
   handleMetaOAuthReturn();
+  handleGoogleOAuthReturn();
   await loadOverview(30);
 }
 
