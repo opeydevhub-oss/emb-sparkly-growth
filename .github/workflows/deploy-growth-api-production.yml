@@ -1,10 +1,7 @@
-name: Deploy Growth API (production) # Includes Meta OAuth route checks
+name: Deploy Growth API (production)
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
 
 permissions:
   contents: read
@@ -29,6 +26,14 @@ jobs:
       - name: Install Neon CLI
         run: npm install --global neon
 
+      - name: Verify required secrets are available
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          META_APP_SECRET: ${{ secrets.META_APP_SECRET }}
+        run: |
+          test -n "$NEON_API_KEY" || { echo "::error::NEON_API_KEY is missing in GitHub Actions secrets."; exit 1; }
+          test -n "$META_APP_SECRET" || { echo "::error::META_APP_SECRET is missing in GitHub Actions secrets."; exit 1; }
+
       - name: Link Neon project
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
@@ -39,10 +44,11 @@ jobs:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: neon checkout production --no-env-pull
 
-      - name: Bundle and deploy production API
+      - name: Bundle and deploy production API with Meta secret
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-        run: neon functions deploy growthapi --src backend
+          META_APP_SECRET: ${{ secrets.META_APP_SECRET }}
+        run: neon functions deploy growthapi --src backend --env "META_APP_SECRET=$META_APP_SECRET"
 
       - name: Smoke test production API routes
         run: |
