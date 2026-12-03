@@ -27,6 +27,9 @@ jobs:
       - name: Install backend dependencies
         run: npm install --prefix backend --no-audit --no-fund
 
+      - name: Check API module syntax
+        run: node --check backend/index.mjs
+
       - name: Install Neon CLI
         run: npm install --global neon
 
