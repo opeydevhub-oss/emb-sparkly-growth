@@ -147,6 +147,10 @@ async function fetchMetaJson(url) {
     const error = new Error("META_API_REQUEST_FAILED");
     error.metaCode = payload.error?.code || response.status;
     error.metaSubcode = payload.error?.error_subcode || null;
+    error.metaType = payload.error?.type || null;
+    error.metaMessage = payload.error?.message || null;
+    error.metaUserTitle = payload.error?.error_user_title || null;
+    error.metaUserMessage = payload.error?.error_user_msg || null;
     throw error;
   }
   return payload;
@@ -438,7 +442,10 @@ async function handleMetaInsightsSync(request) {
       {
         platform: "instagram",
         objectId: instagramId,
-        accessToken: businessToken,
+        // Unified Login yields a business integration system-user token. The
+        // linked Page token is retained as a second supported credential path
+        // for Instagram Graph endpoints associated with that Page.
+        accessTokens: [businessToken, pageToken],
         metrics: [
           "reach",
           "follower_count",
@@ -456,14 +463,26 @@ async function handleMetaInsightsSync(request) {
     for (const set of metricSets) {
       for (const metricName of set.metrics) {
         try {
-          const payload = await graphGet(set.objectId + "/insights", {
-            metric: metricName,
-            period: "day",
-            since,
-            until,
-            access_token: set.accessToken
-          });
-          const entries = Array.isArray(payload.data) ? payload.data : [];
+          let payload = null;
+          let lastMetricError = null;
+          const candidates = set.accessTokens || [set.accessToken];
+          for (const candidateToken of candidates) {
+            try {
+              payload = await graphGet(set.objectId + "/insights", {
+                metric: metricName,
+                period: "day",
+                since,
+                until,
+                access_token: candidateToken
+              });
+              lastMetricError = null;
+              break;
+            } catch (candidateError) {
+              lastMetricError = candidateError;
+            }
+          }
+          if (lastMetricError) throw lastMetricError;
+          const entries = Array.isArray(payload?.data) ? payload.data : [];
           for (const entry of entries) {
             const values = Array.isArray(entry.values) ? entry.values : [];
             recordsRead += values.length;
@@ -479,7 +498,13 @@ async function handleMetaInsightsSync(request) {
               const endTime = point.end_time || now.toISOString();
               const parsedDate = new Date(endTime);
               if (!Number.isFinite(parsedDate.getTime())) continue;
-              const metricDate = parsedDate.toISOString().slice(0, 10);
+              // Meta's daily end_time is the end boundary of that
+              // day's bucket (often next-day midnight in the Page timezone).
+              // Store the represented day, not the boundary date.
+              const bucketDate = entry.period === "day"
+                ? new Date(parsedDate.getTime() - 24 * 60 * 60 * 1000)
+                : parsedDate;
+              const metricDate = bucketDate.toISOString().slice(0, 10);
               await pool.query(
                 "INSERT INTO social_metrics (connected_account_id, platform, metric_name, metric_value, metric_date, period, metadata) " +
                 "VALUES ($1, $2, $3, $4, $5::date, $6, $7::jsonb) " +
@@ -504,10 +529,13 @@ async function handleMetaInsightsSync(request) {
             }
           }
         } catch (metricError) {
-          warnings.push(
-            set.platform + "." + metricName + " (Meta error " +
-            String(metricError?.metaCode || metricError?.code || "request failed") + ")"
-          );
+          const detail = [
+            "Meta error " + String(metricError?.metaCode || metricError?.code || "request failed"),
+            metricError?.metaSubcode ? "subcode " + metricError.metaSubcode : "",
+            metricError?.metaType || "",
+            metricError?.metaMessage || ""
+          ].filter(Boolean).join(" · ");
+          warnings.push(set.platform + "." + metricName + " (" + detail + ")");
         }
       }
     }
