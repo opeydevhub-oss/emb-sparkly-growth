@@ -420,11 +420,17 @@ async function handleMetaInsightsSync(request) {
     syncLogId = logResult.rows[0]?.id || null;
 
     const now = new Date();
-    const sinceDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-    sinceDate.setUTCDate(sinceDate.getUTCDate() - days);
     const untilDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
+    const sinceDate = new Date(untilDate);
+    sinceDate.setUTCDate(sinceDate.getUTCDate() - days);
     const since = Math.floor(sinceDate.getTime() / 1000);
     const until = Math.floor(untilDate.getTime() / 1000);
+    // Instagram Insights accepts a maximum 30-day since/until interval.
+    const instagramSinceDate = new Date(untilDate);
+    instagramSinceDate.setUTCDate(instagramSinceDate.getUTCDate() - Math.min(days, 30));
+    const instagramSince = Math.floor(instagramSinceDate.getTime() / 1000);
+    const instagramRangeEndDate = new Date(untilDate.getTime() - 24 * 60 * 60 * 1000)
+      .toISOString().slice(0, 10);
 
     const metricSets = [
       {
@@ -468,11 +474,15 @@ async function handleMetaInsightsSync(request) {
           const candidates = set.accessTokens || [set.accessToken];
           for (const candidateToken of candidates) {
             try {
+              const totalValueMetrics = ["accounts_engaged", "total_interactions", "views"];
               payload = await graphGet(set.objectId + "/insights", {
                 metric: metricName,
                 period: "day",
-                since,
+                ...(set.platform === "instagram" ? { since: instagramSince } : { since }),
                 until,
+                ...(set.platform === "instagram" && totalValueMetrics.includes(metricName)
+                  ? { metric_type: "total_value" }
+                  : {}),
                 access_token: candidateToken
               });
               lastMetricError = null;
@@ -483,8 +493,14 @@ async function handleMetaInsightsSync(request) {
           }
           if (lastMetricError) throw lastMetricError;
           const entries = Array.isArray(payload?.data) ? payload.data : [];
+          const usesTotalValue = set.platform === "instagram" &&
+            ["accounts_engaged", "total_interactions", "views"].includes(metricName);
           for (const entry of entries) {
-            const values = Array.isArray(entry.values) ? entry.values : [];
+            const values = usesTotalValue
+              ? (entry.total_value && entry.total_value.value !== undefined
+                  ? [{ value: entry.total_value.value, end_time: untilDate.toISOString() }]
+                  : [])
+              : (Array.isArray(entry.values) ? entry.values : []);
             recordsRead += values.length;
             for (const point of values) {
               const rawValue = point?.value;
@@ -495,16 +511,20 @@ async function handleMetaInsightsSync(request) {
                   : null;
               if (metricValue === null || !Number.isFinite(metricValue)) continue;
 
-              const endTime = point.end_time || now.toISOString();
+              const endTime = point.end_time || untilDate.toISOString();
               const parsedDate = new Date(endTime);
               if (!Number.isFinite(parsedDate.getTime())) continue;
-              // Meta's daily end_time is the end boundary of that
-              // day's bucket (often next-day midnight in the Page timezone).
-              // Store the represented day, not the boundary date.
-              const bucketDate = entry.period === "day"
-                ? new Date(parsedDate.getTime() - 24 * 60 * 60 * 1000)
-                : parsedDate;
-              const metricDate = bucketDate.toISOString().slice(0, 10);
+              // Daily values are stored on their represented bucket day. For
+              // total_value metrics, keep one rolling range snapshot per day.
+              const bucketDate = usesTotalValue
+                ? new Date(untilDate.getTime() - 24 * 60 * 60 * 1000)
+                : entry.period === "day"
+                  ? new Date(parsedDate.getTime() - 24 * 60 * 60 * 1000)
+                  : parsedDate;
+              const metricDate = usesTotalValue
+                ? instagramRangeEndDate
+                : bucketDate.toISOString().slice(0, 10);
+              const storedPeriod = usesTotalValue ? "total_over_range" : (entry.period || "day");
               await pool.query(
                 "INSERT INTO social_metrics (connected_account_id, platform, metric_name, metric_value, metric_date, period, metadata) " +
                 "VALUES ($1, $2, $3, $4, $5::date, $6, $7::jsonb) " +
@@ -516,11 +536,13 @@ async function handleMetaInsightsSync(request) {
                   entry.name || metricName,
                   metricValue,
                   metricDate,
-                  entry.period || "day",
+                  storedPeriod,
                   JSON.stringify({
                     end_time: endTime,
                     title: entry.title || null,
                     description: entry.description || null,
+                    metric_type: usesTotalValue ? "total_value" : null,
+                    range_days: usesTotalValue ? Math.min(days, 30) : null,
                     graph_api_version: META_GRAPH_VERSION
                   })
                 ]
