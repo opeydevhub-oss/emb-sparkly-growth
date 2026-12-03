@@ -449,8 +449,6 @@ async function syncMetaInsights() {
     document.getElementById("syncMetaInsightsButton")
   ].filter(Boolean);
   const message = document.getElementById("connectionActionMessage");
-  const previousLabels = buttons.map((button) => button.textContent);
-
   buttons.forEach((button) => {
     button.disabled = true;
     button.textContent = "Syncing…";
@@ -496,7 +494,7 @@ async function syncMetaInsights() {
     }
     showToast(problem);
   } finally {
-    buttons.forEach((button, index) => {
+    buttons.forEach((button) => {
       button.disabled = false;
       const connected = currentOverview?.connections?.some(
         (item) => item.provider === "meta" && item.status === "connected"
