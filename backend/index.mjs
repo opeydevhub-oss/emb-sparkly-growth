@@ -11,6 +11,7 @@ for (const key of requiredEnv) {
 
 const META_APP_ID = process.env.META_APP_ID || "1154581374193244";
 const META_GRAPH_VERSION = "v27.0";
+const META_LOGIN_CONFIG_ID = process.env.META_LOGIN_CONFIG_ID || "1479273090845960";
 const META_REDIRECT_URI =
   process.env.META_OAUTH_REDIRECT_URI ||
   "https://br-aged-recipe-bhlh0dw4-growthapi.compute.c-10.eu-central-1.aws.neon.tech/meta/oauth/callback";
@@ -145,21 +146,16 @@ async function graphGet(path, params = {}) {
   return fetchMetaJson(url);
 }
 
-async function exchangeForLongLivedToken(code) {
-  const secret = process.env.META_APP_SECRET;
-  const shortUrl = new URL("https://graph.facebook.com/" + META_GRAPH_VERSION + "/oauth/access_token");
-  shortUrl.searchParams.set("client_id", META_APP_ID);
-  shortUrl.searchParams.set("client_secret", secret);
-  shortUrl.searchParams.set("redirect_uri", META_REDIRECT_URI);
-  shortUrl.searchParams.set("code", code);
-  const shortLived = await fetchMetaJson(shortUrl);
+async function exchangeMetaAuthorizationCode(code) {
+  const exchangeUrl = new URL("https://graph.facebook.com/" + META_GRAPH_VERSION + "/oauth/access_token");
+  exchangeUrl.searchParams.set("client_id", META_APP_ID);
+  exchangeUrl.searchParams.set("client_secret", process.env.META_APP_SECRET);
+  exchangeUrl.searchParams.set("redirect_uri", META_REDIRECT_URI);
+  exchangeUrl.searchParams.set("code", code);
 
-  const longUrl = new URL("https://graph.facebook.com/" + META_GRAPH_VERSION + "/oauth/access_token");
-  longUrl.searchParams.set("grant_type", "fb_exchange_token");
-  longUrl.searchParams.set("client_id", META_APP_ID);
-  longUrl.searchParams.set("client_secret", secret);
-  longUrl.searchParams.set("fb_exchange_token", shortLived.access_token);
-  return fetchMetaJson(longUrl);
+  const token = await fetchMetaJson(exchangeUrl);
+  if (!token.access_token) throw new Error("META_CODE_EXCHANGE_EMPTY_TOKEN");
+  return token;
 }
 
 async function listManagedPages(userAccessToken) {
@@ -228,9 +224,10 @@ async function handleMetaOAuthStart(request) {
     const authorizeUrl = new URL("https://www.facebook.com/" + META_GRAPH_VERSION + "/dialog/oauth");
     authorizeUrl.searchParams.set("client_id", META_APP_ID);
     authorizeUrl.searchParams.set("redirect_uri", META_REDIRECT_URI);
+    authorizeUrl.searchParams.set("config_id", META_LOGIN_CONFIG_ID);
     authorizeUrl.searchParams.set("response_type", "code");
+    authorizeUrl.searchParams.set("override_default_response_type", "true");
     authorizeUrl.searchParams.set("state", state);
-    authorizeUrl.searchParams.set("scope", META_SCOPES.join(","));
 
     return json(request, { authorizeUrl: authorizeUrl.toString() });
   } catch (error) {
@@ -259,14 +256,13 @@ async function handleMetaOAuthCallback(request, url) {
     const ownerId = consumed.rows[0]?.owner_id;
     if (!ownerId || !(await requireOwner(ownerId))) return metaRedirect("invalid_state");
 
-    const longLivedToken = await exchangeForLongLivedToken(code);
-    if (!longLivedToken.access_token) return metaRedirect("token_exchange_failed");
+    const businessToken = await exchangeMetaAuthorizationCode(code);
 
     const metaUser = await graphGet("me", {
       fields: "id,name",
-      access_token: longLivedToken.access_token
+      access_token: businessToken.access_token
     });
-    const pages = await listManagedPages(longLivedToken.access_token);
+    const pages = await listManagedPages(businessToken.access_token);
 
     const targetPageName = normalizeAssetName(process.env.META_TARGET_PAGE_NAME || "Emb_sparkly");
     const targetInstagramName = normalizeAssetName(process.env.META_TARGET_IG_USERNAME || "emb_sparkly");
@@ -295,7 +291,10 @@ async function handleMetaOAuthCallback(request, url) {
       instagram_username: instagram.username,
       meta_user_id: metaUser.id,
       meta_user_name: metaUser.name || null,
-      auth_method: "facebook_login",
+      auth_method: "facebook_login_for_business",
+      login_configuration_id: META_LOGIN_CONFIG_ID,
+      token_type: "system_user",
+      token_expires_in: businessToken.expires_in || null,
       graph_api_version: META_GRAPH_VERSION,
       connected_at: new Date().toISOString()
     };
