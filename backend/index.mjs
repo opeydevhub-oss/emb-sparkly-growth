@@ -158,7 +158,7 @@ async function exchangeMetaAuthorizationCode(code) {
   return token;
 }
 
-async function listManagedPages(userAccessToken) {
+async function listManagedPages(businessIntegrationToken) {
   const pages = [];
   let nextUrl = null;
 
@@ -166,9 +166,9 @@ async function listManagedPages(userAccessToken) {
     const payload = nextUrl
       ? await fetchMetaJson(nextUrl)
       : await graphGet("me/accounts", {
-          fields: "id,name,access_token,instagram_business_account{id,username}",
+          fields: "id,name,access_token",
           limit: 100,
-          access_token: userAccessToken
+          access_token: businessIntegrationToken
         });
 
     for (const page of payload.data || []) pages.push(page);
@@ -182,6 +182,32 @@ async function listManagedPages(userAccessToken) {
   } while (nextUrl);
 
   return pages;
+}
+
+async function listAssignedInstagramAccounts(businessIntegrationToken) {
+  const accounts = [];
+  let nextUrl = null;
+
+  do {
+    const payload = nextUrl
+      ? await fetchMetaJson(nextUrl)
+      : await graphGet("me/assigned_instagram_accounts", {
+          fields: "id,username",
+          limit: 100,
+          access_token: businessIntegrationToken
+        });
+
+    for (const account of payload.data || []) accounts.push(account);
+
+    if (accounts.length >= 500 || !payload.paging?.next) {
+      nextUrl = null;
+    } else {
+      const candidate = new URL(payload.paging.next);
+      nextUrl = candidate.hostname === "graph.facebook.com" ? candidate : null;
+    }
+  } while (nextUrl);
+
+  return accounts;
 }
 
 async function getPageTokenExpiry(pageToken) {
@@ -262,31 +288,41 @@ async function handleMetaOAuthCallback(request, url) {
       fields: "id,client_business_id",
       access_token: businessToken.access_token
     });
-    const pages = await listManagedPages(businessToken.access_token);
+    const [pages, instagramAccounts] = await Promise.all([
+      listManagedPages(businessToken.access_token),
+      listAssignedInstagramAccounts(businessToken.access_token)
+    ]);
 
     const targetPageName = normalizeAssetName(process.env.META_TARGET_PAGE_NAME || "Emb_sparkly");
     const targetInstagramName = normalizeAssetName(process.env.META_TARGET_IG_USERNAME || "emb_sparkly");
-    const page = pages.find((item) => {
-      const instagramName = normalizeAssetName(item.instagram_business_account?.username);
-      return instagramName === targetInstagramName ||
-        normalizeAssetName(item.name) === targetPageName;
-    });
+    const page = pages.find((item) =>
+      normalizeAssetName(item.name) === targetPageName
+    );
+    const instagram = instagramAccounts.find((item) =>
+      normalizeAssetName(item.username) === targetInstagramName
+    );
 
-    if (!page || !page.access_token || !page.instagram_business_account?.id) {
+    if (!page || !page.access_token || !instagram?.id) {
+      console.warn("Meta selected assets could not be resolved", {
+        pageFound: Boolean(page),
+        pageTokenFound: Boolean(page?.access_token),
+        instagramFound: Boolean(instagram),
+        pageCount: pages.length,
+        instagramAccountCount: instagramAccounts.length
+      });
       return metaRedirect("assets_not_found");
     }
 
-    const instagram = page.instagram_business_account;
-    if (normalizeAssetName(instagram.username) !== targetInstagramName) {
-      return metaRedirect("instagram_mismatch");
-    }
-
-    const tokenCiphertext = encryptMetaToken(page.access_token);
-    const tokenExpiresAt = await getPageTokenExpiry(page.access_token);
+    const tokenCiphertext = encryptMetaToken(businessToken.access_token);
+    const pageTokenCiphertext = encryptMetaToken(page.access_token);
+    const tokenExpiresAt = Number(businessToken.expires_in) > 0
+      ? new Date(Date.now() + Number(businessToken.expires_in) * 1000).toISOString()
+      : null;
     const grantedScopes = META_SCOPES;
     const metadata = {
       facebook_page_id: page.id,
       facebook_page_name: page.name,
+      facebook_page_access_token_ciphertext: pageTokenCiphertext,
       instagram_business_account_id: instagram.id,
       instagram_username: instagram.username,
       meta_system_user_id: metaBusinessIdentity.id,
