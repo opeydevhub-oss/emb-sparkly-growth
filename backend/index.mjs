@@ -1,3 +1,4 @@
+import { createHash, randomBytes, createCipheriv } from "node:crypto";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import pg from "pg";
 import { attachDatabasePool } from "@neon/functions";
@@ -5,9 +6,24 @@ import { attachDatabasePool } from "@neon/functions";
 const { Pool } = pg;
 const requiredEnv = ["DATABASE_URL", "NEON_AUTH_JWKS_URL", "NEON_AUTH_BASE_URL"];
 for (const key of requiredEnv) {
-  if (!process.env[key]) throw new Error(`Missing required environment variable: ${key}`);
+  if (!process.env[key]) throw new Error("Missing required environment variable: " + key);
 }
 
+const META_APP_ID = process.env.META_APP_ID || "1154581374193244";
+const META_GRAPH_VERSION = "v27.0";
+const META_REDIRECT_URI =
+  process.env.META_OAUTH_REDIRECT_URI ||
+  "https://br-aged-recipe-bhlh0dw4-growthapi.compute.c-10.eu-central-1.aws.neon.tech/meta/oauth/callback";
+const META_DASHBOARD_URL =
+  process.env.META_DASHBOARD_URL ||
+  "https://opeydevhub-oss.github.io/emb-sparkly-growth/";
+const META_SCOPES = [
+  "pages_show_list",
+  "pages_read_engagement",
+  "read_insights",
+  "instagram_basic",
+  "instagram_manage_insights"
+];
 const jwks = createRemoteJWKSet(new URL(process.env.NEON_AUTH_JWKS_URL));
 const issuer = new URL(process.env.NEON_AUTH_BASE_URL).origin;
 const allowedOrigins = new Set(
@@ -32,7 +48,7 @@ function corsHeaders(request) {
   const origin = request.headers.get("origin");
   if (origin && allowedOrigins.has(origin)) {
     headers["Access-Control-Allow-Origin"] = origin;
-    headers["Access-Control-Allow-Methods"] = "GET, OPTIONS";
+    headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS";
     headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type";
     headers["Access-Control-Max-Age"] = "600";
   }
@@ -72,6 +88,246 @@ async function requireOwner(userId) {
   return result.rowCount === 1;
 }
 
+function hasMetaSecrets() {
+  return Boolean(
+    META_APP_ID &&
+    process.env.META_APP_SECRET &&
+    /^[a-fA-F0-9]{64}$/.test(process.env.META_TOKEN_ENCRYPTION_KEY || "")
+  );
+}
+
+function encryptMetaToken(token) {
+  const key = Buffer.from(process.env.META_TOKEN_ENCRYPTION_KEY || "", "hex");
+  if (key.length !== 32) throw new Error("META_ENCRYPTION_NOT_CONFIGURED");
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  const encrypted = Buffer.concat([cipher.update(token, "utf8"), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return [
+    "v1",
+    iv.toString("base64url"),
+    tag.toString("base64url"),
+    encrypted.toString("base64url")
+  ].join(".");
+}
+
+function normalizeAssetName(value) {
+  return String(value || "").trim().toLowerCase().replace(/^@/, "");
+}
+
+function metaRedirect(status) {
+  const destination = new URL(META_DASHBOARD_URL);
+  destination.searchParams.set("meta_connection", status);
+  return Response.redirect(destination.toString(), 302);
+}
+
+async function fetchMetaJson(url) {
+  const response = await fetch(url, {
+    headers: { Accept: "application/json" },
+    redirect: "error"
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || payload.error) {
+    const error = new Error("META_API_REQUEST_FAILED");
+    error.metaCode = payload.error?.code || response.status;
+    throw error;
+  }
+  return payload;
+}
+
+async function graphGet(path, params = {}) {
+  const url = new URL("https://graph.facebook.com/" + META_GRAPH_VERSION + "/" + path);
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null) {
+      url.searchParams.set(key, String(value));
+    }
+  }
+  return fetchMetaJson(url);
+}
+
+async function exchangeForLongLivedToken(code) {
+  const secret = process.env.META_APP_SECRET;
+  const shortUrl = new URL("https://graph.facebook.com/" + META_GRAPH_VERSION + "/oauth/access_token");
+  shortUrl.searchParams.set("client_id", META_APP_ID);
+  shortUrl.searchParams.set("client_secret", secret);
+  shortUrl.searchParams.set("redirect_uri", META_REDIRECT_URI);
+  shortUrl.searchParams.set("code", code);
+  const shortLived = await fetchMetaJson(shortUrl);
+
+  const longUrl = new URL("https://graph.facebook.com/" + META_GRAPH_VERSION + "/oauth/access_token");
+  longUrl.searchParams.set("grant_type", "fb_exchange_token");
+  longUrl.searchParams.set("client_id", META_APP_ID);
+  longUrl.searchParams.set("client_secret", secret);
+  longUrl.searchParams.set("fb_exchange_token", shortLived.access_token);
+  return fetchMetaJson(longUrl);
+}
+
+async function listManagedPages(userAccessToken) {
+  const pages = [];
+  let nextUrl = null;
+
+  do {
+    const payload = nextUrl
+      ? await fetchMetaJson(nextUrl)
+      : await graphGet("me/accounts", {
+          fields: "id,name,access_token,instagram_business_account{id,username}",
+          limit: 100,
+          access_token: userAccessToken
+        });
+
+    for (const page of payload.data || []) pages.push(page);
+
+    if (pages.length >= 500 || !payload.paging?.next) {
+      nextUrl = null;
+    } else {
+      const candidate = new URL(payload.paging.next);
+      nextUrl = candidate.hostname === "graph.facebook.com" ? candidate : null;
+    }
+  } while (nextUrl);
+
+  return pages;
+}
+
+async function getPageTokenExpiry(pageToken) {
+  try {
+    const appAccessToken = META_APP_ID + "|" + process.env.META_APP_SECRET;
+    const payload = await graphGet("debug_token", {
+      input_token: pageToken,
+      access_token: appAccessToken
+    });
+    const expiry = Number(payload.data?.expires_at || 0);
+    return expiry > 0 ? new Date(expiry * 1000).toISOString() : null;
+  } catch {
+    return null;
+  }
+}
+
+async function handleMetaOAuthStart(request) {
+  const userId = await authenticate(request);
+  if (!userId) return json(request, { error: "Unauthorized" }, 401);
+
+  try {
+    const isOwner = await requireOwner(userId);
+    if (!isOwner) return json(request, { error: "Forbidden" }, 403);
+    if (!hasMetaSecrets()) {
+      return json(request, {
+        error: "Meta connection setup is incomplete. The app secret and token encryption key must be configured on the server."
+      }, 503);
+    }
+
+    const state = randomBytes(32).toString("base64url");
+    const stateHash = createHash("sha256").update(state).digest("hex");
+    await pool.query(
+      "DELETE FROM meta_oauth_states WHERE expires_at < now() OR consumed_at < now() - interval '1 day'"
+    );
+    await pool.query(
+      "INSERT INTO meta_oauth_states (state_hash, owner_id, expires_at) VALUES ($1, $2, now() + interval '10 minutes')",
+      [stateHash, userId]
+    );
+
+    const authorizeUrl = new URL("https://www.facebook.com/" + META_GRAPH_VERSION + "/dialog/oauth");
+    authorizeUrl.searchParams.set("client_id", META_APP_ID);
+    authorizeUrl.searchParams.set("redirect_uri", META_REDIRECT_URI);
+    authorizeUrl.searchParams.set("response_type", "code");
+    authorizeUrl.searchParams.set("state", state);
+    authorizeUrl.searchParams.set("scope", META_SCOPES.join(","));
+
+    return json(request, { authorizeUrl: authorizeUrl.toString() });
+  } catch (error) {
+    console.error("Meta OAuth start failed", { code: error?.code || "UNKNOWN" });
+    return json(request, { error: "Could not start the Meta connection. Please try again." }, 500);
+  }
+}
+
+async function handleMetaOAuthCallback(request, url) {
+  if (url.searchParams.has("error")) {
+    return metaRedirect(
+      url.searchParams.get("error") === "access_denied" ? "cancelled" : "failed"
+    );
+  }
+
+  const code = url.searchParams.get("code");
+  const state = url.searchParams.get("state");
+  if (!code || !state || !hasMetaSecrets()) return metaRedirect("setup_required");
+
+  try {
+    const stateHash = createHash("sha256").update(state).digest("hex");
+    const consumed = await pool.query(
+      "UPDATE meta_oauth_states SET consumed_at = now() WHERE state_hash = $1 AND consumed_at IS NULL AND expires_at > now() RETURNING owner_id",
+      [stateHash]
+    );
+    const ownerId = consumed.rows[0]?.owner_id;
+    if (!ownerId || !(await requireOwner(ownerId))) return metaRedirect("invalid_state");
+
+    const longLivedToken = await exchangeForLongLivedToken(code);
+    if (!longLivedToken.access_token) return metaRedirect("token_exchange_failed");
+
+    const metaUser = await graphGet("me", {
+      fields: "id,name",
+      access_token: longLivedToken.access_token
+    });
+    const pages = await listManagedPages(longLivedToken.access_token);
+
+    const targetPageName = normalizeAssetName(process.env.META_TARGET_PAGE_NAME || "Emb_sparkly");
+    const targetInstagramName = normalizeAssetName(process.env.META_TARGET_IG_USERNAME || "emb_sparkly");
+    const page = pages.find((item) => {
+      const instagramName = normalizeAssetName(item.instagram_business_account?.username);
+      return instagramName === targetInstagramName ||
+        normalizeAssetName(item.name) === targetPageName;
+    });
+
+    if (!page || !page.access_token || !page.instagram_business_account?.id) {
+      return metaRedirect("assets_not_found");
+    }
+
+    const instagram = page.instagram_business_account;
+    if (normalizeAssetName(instagram.username) !== targetInstagramName) {
+      return metaRedirect("instagram_mismatch");
+    }
+
+    const tokenCiphertext = encryptMetaToken(page.access_token);
+    const tokenExpiresAt = await getPageTokenExpiry(page.access_token);
+    const grantedScopes = META_SCOPES;
+    const metadata = {
+      facebook_page_id: page.id,
+      facebook_page_name: page.name,
+      instagram_business_account_id: instagram.id,
+      instagram_username: instagram.username,
+      meta_user_id: metaUser.id,
+      meta_user_name: metaUser.name || null,
+      auth_method: "facebook_login",
+      graph_api_version: META_GRAPH_VERSION,
+      connected_at: new Date().toISOString()
+    };
+    const label = "Facebook: " + page.name + " · Instagram: @" + instagram.username;
+
+    await pool.query(
+      "INSERT INTO connected_accounts (provider, account_label, external_account_id, status, scopes, token_ciphertext, token_expires_at, metadata, last_error, updated_at) " +
+      "VALUES ('meta', $1, $2, 'connected', $3::text[], $4, $5, $6::jsonb, NULL, now()) " +
+      "ON CONFLICT (provider, external_account_id) DO UPDATE SET " +
+      "account_label = EXCLUDED.account_label, status = 'connected', scopes = EXCLUDED.scopes, " +
+      "token_ciphertext = EXCLUDED.token_ciphertext, token_expires_at = EXCLUDED.token_expires_at, " +
+      "metadata = EXCLUDED.metadata, last_error = NULL, updated_at = now()",
+      [
+        label,
+        String(page.id),
+        grantedScopes,
+        tokenCiphertext,
+        tokenExpiresAt,
+        JSON.stringify(metadata)
+      ]
+    );
+
+    return metaRedirect("connected");
+  } catch (error) {
+    console.error("Meta OAuth callback failed", {
+      code: error?.code || "UNKNOWN",
+      metaCode: error?.metaCode || null
+    });
+    return metaRedirect("failed");
+  }
+}
+
 export default {
   async fetch(request) {
     const url = new URL(request.url);
@@ -87,6 +343,14 @@ export default {
 
     if (request.method === "GET" && url.pathname === "/health") {
       return json(request, { ok: true, service: "emb-sparkly-growth-api" });
+    }
+
+    if (request.method === "GET" && url.pathname === "/meta/oauth/callback") {
+      return handleMetaOAuthCallback(request, url);
+    }
+
+    if (request.method === "POST" && url.pathname === "/meta/oauth/start") {
+      return handleMetaOAuthStart(request);
     }
 
     if (request.method !== "GET") {
