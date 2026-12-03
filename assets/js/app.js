@@ -217,7 +217,7 @@ function renderSocialInsights(rows = [], periodDays = 30) {
     { platform: "facebook", name: "page_views_total", label: "Facebook Page views", mode: "sum" },
     { platform: "facebook", name: "page_media_view", label: "Facebook media views", mode: "sum" },
     { platform: "facebook", name: "page_post_engagements", label: "Facebook post engagements", mode: "sum" },
-    { platform: "facebook", name: "page_follows", label: "Facebook follows", mode: "sum" },
+    { platform: "facebook", name: "page_follows", label: "Facebook follows", mode: "latest" },
     { platform: "facebook", name: "page_total_media_view_unique", label: "Facebook unique media viewers", mode: "latest" },
     { platform: "instagram", name: "views", label: "Instagram views", mode: "sum" },
     { platform: "instagram", name: "total_interactions", label: "Instagram interactions", mode: "sum" },
