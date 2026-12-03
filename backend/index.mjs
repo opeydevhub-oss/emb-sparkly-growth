@@ -1,4 +1,4 @@
-import { createHash, randomBytes, createCipheriv } from "node:crypto";
+import { createHash, randomBytes, createCipheriv, createDecipheriv } from "node:crypto";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import pg from "pg";
 import { attachDatabasePool } from "@neon/functions";
@@ -112,6 +112,21 @@ function encryptMetaToken(token) {
   ].join(".");
 }
 
+function decryptMetaToken(ciphertext) {
+  const parts = String(ciphertext || "").split(".");
+  if (parts.length !== 4 || parts[0] !== "v1") {
+    throw new Error("META_TOKEN_CIPHERTEXT_INVALID");
+  }
+  const key = Buffer.from(process.env.META_TOKEN_ENCRYPTION_KEY || "", "hex");
+  if (key.length !== 32) throw new Error("META_ENCRYPTION_NOT_CONFIGURED");
+  const iv = Buffer.from(parts[1], "base64url");
+  const tag = Buffer.from(parts[2], "base64url");
+  const encrypted = Buffer.from(parts[3], "base64url");
+  const decipher = createDecipheriv("aes-256-gcm", key, iv);
+  decipher.setAuthTag(tag);
+  return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString("utf8");
+}
+
 function normalizeAssetName(value) {
   return String(value || "").trim().toLowerCase().replace(/^@/, "");
 }
@@ -131,6 +146,7 @@ async function fetchMetaJson(url) {
   if (!response.ok || payload.error) {
     const error = new Error("META_API_REQUEST_FAILED");
     error.metaCode = payload.error?.code || response.status;
+    error.metaSubcode = payload.error?.error_subcode || null;
     throw error;
   }
   return payload;
@@ -363,6 +379,193 @@ async function handleMetaOAuthCallback(request, url) {
   }
 }
 
+
+async function handleMetaInsightsSync(request) {
+  const userId = await authenticate(request);
+  if (!userId) return json(request, { error: "Unauthorized" }, 401);
+
+  let connectedAccountId = null;
+  let syncLogId = null;
+  try {
+    if (!(await requireOwner(userId))) return json(request, { error: "Forbidden" }, 403);
+
+    const body = await request.json().catch(() => ({}));
+    const requestedDays = Number(body.days || 30);
+    const days = [7, 30, 90].includes(requestedDays) ? requestedDays : 30;
+
+    const accountResult = await pool.query(
+      "SELECT id, token_ciphertext, metadata FROM connected_accounts WHERE provider = 'meta' AND status = 'connected' ORDER BY updated_at DESC LIMIT 1"
+    );
+    const account = accountResult.rows[0];
+    if (!account) {
+      return json(request, { error: "Connect the EMB SPARKLY Meta account before syncing insights." }, 409);
+    }
+
+    connectedAccountId = account.id;
+    const metadata = account.metadata || {};
+    const businessToken = decryptMetaToken(account.token_ciphertext);
+    const pageToken = decryptMetaToken(metadata.facebook_page_access_token_ciphertext);
+    const pageId = String(metadata.facebook_page_id || "");
+    const instagramId = String(metadata.instagram_business_account_id || "");
+    if (!pageId || !instagramId) throw new Error("META_CONNECTED_ASSETS_MISSING");
+
+    const logResult = await pool.query(
+      "INSERT INTO integration_sync_logs (connected_account_id, provider, sync_type, status, metadata) VALUES ($1, 'meta', 'insights', 'running', $2::jsonb) RETURNING id",
+      [connectedAccountId, JSON.stringify({ days, graph_api_version: META_GRAPH_VERSION })]
+    );
+    syncLogId = logResult.rows[0]?.id || null;
+
+    const now = new Date();
+    const sinceDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    sinceDate.setUTCDate(sinceDate.getUTCDate() - days);
+    const untilDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
+    const since = Math.floor(sinceDate.getTime() / 1000);
+    const until = Math.floor(untilDate.getTime() / 1000);
+
+    const metricSets = [
+      {
+        platform: "facebook",
+        objectId: pageId,
+        accessToken: pageToken,
+        metrics: [
+          "page_post_engagements",
+          "page_follows",
+          "page_media_view",
+          "page_total_media_view_unique",
+          "page_views_total"
+        ]
+      },
+      {
+        platform: "instagram",
+        objectId: instagramId,
+        accessToken: businessToken,
+        metrics: [
+          "reach",
+          "follower_count",
+          "accounts_engaged",
+          "total_interactions",
+          "views"
+        ]
+      }
+    ];
+
+    let recordsRead = 0;
+    let recordsWritten = 0;
+    const warnings = [];
+
+    for (const set of metricSets) {
+      for (const metricName of set.metrics) {
+        try {
+          const payload = await graphGet(set.objectId + "/insights", {
+            metric: metricName,
+            period: "day",
+            since,
+            until,
+            access_token: set.accessToken
+          });
+          const entries = Array.isArray(payload.data) ? payload.data : [];
+          for (const entry of entries) {
+            const values = Array.isArray(entry.values) ? entry.values : [];
+            recordsRead += values.length;
+            for (const point of values) {
+              const rawValue = point?.value;
+              const metricValue = typeof rawValue === "number"
+                ? rawValue
+                : typeof rawValue === "string" && rawValue.trim() !== "" && Number.isFinite(Number(rawValue))
+                  ? Number(rawValue)
+                  : null;
+              if (metricValue === null || !Number.isFinite(metricValue)) continue;
+
+              const endTime = point.end_time || now.toISOString();
+              const parsedDate = new Date(endTime);
+              if (!Number.isFinite(parsedDate.getTime())) continue;
+              const metricDate = parsedDate.toISOString().slice(0, 10);
+              await pool.query(
+                "INSERT INTO social_metrics (connected_account_id, platform, metric_name, metric_value, metric_date, period, metadata) " +
+                "VALUES ($1, $2, $3, $4, $5::date, $6, $7::jsonb) " +
+                "ON CONFLICT (connected_account_id, platform, metric_name, metric_date, period) DO UPDATE SET " +
+                "metric_value = EXCLUDED.metric_value, metadata = EXCLUDED.metadata, imported_at = now()",
+                [
+                  connectedAccountId,
+                  set.platform,
+                  entry.name || metricName,
+                  metricValue,
+                  metricDate,
+                  entry.period || "day",
+                  JSON.stringify({
+                    end_time: endTime,
+                    title: entry.title || null,
+                    description: entry.description || null,
+                    graph_api_version: META_GRAPH_VERSION
+                  })
+                ]
+              );
+              recordsWritten += 1;
+            }
+          }
+        } catch (metricError) {
+          warnings.push(
+            set.platform + "." + metricName + " (Meta error " +
+            String(metricError?.metaCode || metricError?.code || "request failed") + ")"
+          );
+        }
+      }
+    }
+
+    if (recordsWritten === 0 && warnings.length > 0) {
+      throw new Error("META_INSIGHTS_UNAVAILABLE: " + warnings.slice(0, 3).join("; "));
+    }
+
+    const warningSummary = warnings.length ? warnings.join("; ").slice(0, 900) : null;
+    await pool.query(
+      "UPDATE connected_accounts SET last_synced_at = now(), last_error = $1, updated_at = now() WHERE id = $2",
+      [warningSummary, connectedAccountId]
+    );
+    if (syncLogId) {
+      await pool.query(
+        "UPDATE integration_sync_logs SET status = $1, records_read = $2, records_written = $3, finished_at = now(), error_summary = $4, metadata = metadata || $5::jsonb WHERE id = $6",
+        [warnings.length ? "partial" : "success", recordsRead, recordsWritten, warningSummary, JSON.stringify({ platforms: ["facebook", "instagram"] }), syncLogId]
+      );
+    }
+
+    return json(request, {
+      ok: true,
+      days,
+      recordsRead,
+      recordsWritten,
+      warnings,
+      syncedAt: new Date().toISOString()
+    });
+  } catch (error) {
+    const errorSummary = error?.message?.startsWith("META_INSIGHTS_UNAVAILABLE")
+      ? error.message.slice(0, 900)
+      : error?.metaCode
+        ? "Meta API error " + String(error.metaCode)
+        : error?.message === "META_TOKEN_CIPHERTEXT_INVALID" ||
+            error?.message === "META_ENCRYPTION_NOT_CONFIGURED" ||
+            error?.message === "META_CONNECTED_ASSETS_MISSING"
+          ? error.message
+          : "Meta insights sync failed. Please try again.";
+    if (syncLogId) {
+      await pool.query(
+        "UPDATE integration_sync_logs SET status = 'failed', finished_at = now(), error_summary = $1 WHERE id = $2",
+        [errorSummary, syncLogId]
+      ).catch(() => {});
+    }
+    if (connectedAccountId) {
+      await pool.query(
+        "UPDATE connected_accounts SET last_error = $1, updated_at = now() WHERE id = $2",
+        [errorSummary, connectedAccountId]
+      ).catch(() => {});
+    }
+    console.error("Meta insights sync failed", {
+      message: errorSummary,
+      metaCode: error?.metaCode || null
+    });
+    return json(request, { error: errorSummary }, 502);
+  }
+}
+
 export default {
   async fetch(request) {
     const url = new URL(request.url);
@@ -386,6 +589,10 @@ export default {
 
     if (request.method === "POST" && url.pathname === "/meta/oauth/start") {
       return handleMetaOAuthStart(request);
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/meta/sync") {
+      return handleMetaInsightsSync(request);
     }
 
     if (request.method !== "GET") {
@@ -414,7 +621,8 @@ export default {
         opportunities,
         insights,
         approvals,
-        connections
+        connections,
+        socialMetrics
       ] = await Promise.all([
         pool.query(
           "SELECT count(*)::int AS total FROM website_events WHERE occurred_at >= now() - ($1 * interval '1 day')",
@@ -443,6 +651,13 @@ export default {
         ),
         pool.query(
           "SELECT provider, account_label, status, last_synced_at, last_error FROM connected_accounts ORDER BY created_at DESC LIMIT 10"
+        ),
+        pool.query(
+          "SELECT sm.platform, sm.metric_name, sm.metric_value::text AS metric_value, to_char(sm.metric_date, 'YYYY-MM-DD') AS metric_date, sm.period, sm.imported_at " +
+          "FROM social_metrics sm JOIN connected_accounts ca ON ca.id = sm.connected_account_id " +
+          "WHERE ca.provider = 'meta' AND ca.status = 'connected' AND sm.metric_date >= current_date - ($1 * interval '1 day') " +
+          "ORDER BY sm.metric_date DESC, sm.platform, sm.metric_name",
+          [days]
         )
       ]);
 
@@ -460,6 +675,7 @@ export default {
         insights: insights.rows,
         pendingApprovals: approvals.rows[0].total,
         connections: connections.rows,
+        socialInsights: socialMetrics.rows,
         dataStatus: "database"
       });
     } catch (error) {
