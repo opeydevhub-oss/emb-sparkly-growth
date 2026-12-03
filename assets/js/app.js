@@ -183,6 +183,112 @@ function renderConnections(items = []) {
   }
   setText("connectionPageCount", summary);
   setText("overviewConnectionSummary", summary);
+
+  const metaConnected = byProvider.get("meta")?.status === "connected";
+  const metaButton = document.getElementById("connectMetaButton");
+  if (metaButton) {
+    metaButton.textContent = metaConnected ? "Sync insights" : "Connect with Meta";
+    metaButton.dataset.action = metaConnected ? "sync" : "connect";
+  }
+  const syncButton = document.getElementById("syncMetaInsightsButton");
+  if (syncButton) {
+    syncButton.disabled = !metaConnected;
+    syncButton.textContent = metaConnected ? "Sync insights" : "Connect Meta first";
+  }
+}
+
+function renderSocialInsights(rows = [], periodDays = 30) {
+  const target = document.getElementById("socialInsightsGrid");
+  if (!target) return;
+  target.replaceChildren();
+
+  if (!rows.length) {
+    target.className = "detail-empty";
+    const strong = document.createElement("strong");
+    strong.textContent = "No social metrics synced yet";
+    const paragraph = document.createElement("p");
+    paragraph.textContent = "Use Sync insights to import the latest Facebook Page and Instagram data.";
+    target.append(strong, paragraph);
+    setText("socialPeriodSummary", "Meta is connected. No social insights have been imported yet.");
+    return;
+  }
+
+  const metrics = [
+    { platform: "facebook", name: "page_views_total", label: "Facebook Page views", mode: "sum" },
+    { platform: "facebook", name: "page_media_view", label: "Facebook media views", mode: "sum" },
+    { platform: "facebook", name: "page_post_engagements", label: "Facebook post engagements", mode: "sum" },
+    { platform: "facebook", name: "page_follows", label: "Facebook follows", mode: "sum" },
+    { platform: "facebook", name: "page_total_media_view_unique", label: "Facebook unique media viewers", mode: "latest" },
+    { platform: "instagram", name: "views", label: "Instagram views", mode: "sum" },
+    { platform: "instagram", name: "total_interactions", label: "Instagram interactions", mode: "sum" },
+    { platform: "instagram", name: "reach", label: "Instagram daily reach", mode: "latest" },
+    { platform: "instagram", name: "follower_count", label: "Instagram followers", mode: "latest" },
+    { platform: "instagram", name: "accounts_engaged", label: "Instagram accounts engaged", mode: "latest" }
+  ];
+
+  const byKey = new Map();
+  rows.forEach((row) => {
+    const key = row.platform + ":" + row.metric_name;
+    if (!byKey.has(key)) byKey.set(key, []);
+    byKey.get(key).push(row);
+  });
+
+  let shown = 0;
+  for (const metric of metrics) {
+    const values = (byKey.get(metric.platform + ":" + metric.name) || [])
+      .slice()
+      .sort((a, b) => String(a.metric_date).localeCompare(String(b.metric_date)));
+    if (!values.length) continue;
+
+    const latest = values[values.length - 1];
+    const value = metric.mode === "sum"
+      ? values.reduce((total, row) => total + Number(row.metric_value || 0), 0)
+      : Number(latest.metric_value || 0);
+
+    const card = document.createElement("article");
+    card.className = "metric-card";
+    const top = document.createElement("div");
+    top.className = "metric-top";
+    const label = document.createElement("span");
+    label.textContent = metric.label;
+    const symbol = document.createElement("span");
+    symbol.className = "metric-symbol " + (metric.platform === "instagram" ? "gold" : "green");
+    symbol.textContent = metric.platform === "instagram" ? "◎" : "f";
+    top.append(label, symbol);
+
+    const number = document.createElement("div");
+    number.className = "metric-value";
+    number.textContent = formatNumber(value);
+    const foot = document.createElement("div");
+    foot.className = "metric-foot";
+    foot.textContent = metric.mode === "sum"
+      ? "Recorded across the last " + periodDays + " days"
+      : "Latest daily value · " + latest.metric_date;
+
+    card.append(top, number, foot);
+    target.append(card);
+    shown += 1;
+  }
+
+  target.className = "metric-grid metric-grid-three";
+  if (!shown) {
+    target.className = "detail-empty";
+    target.textContent = "Meta returned no displayable daily metric values for this period.";
+  }
+
+  const latestImport = rows
+    .map((row) => new Date(row.imported_at).getTime())
+    .filter(Number.isFinite)
+    .sort((a, b) => b - a)[0];
+  setText(
+    "socialPeriodSummary",
+    latestImport
+      ? "Synced social performance · " + new Intl.DateTimeFormat(undefined, {
+          dateStyle: "medium",
+          timeStyle: "short"
+        }).format(new Date(latestImport))
+      : "Social performance imported from Meta."
+  );
 }
 
 function renderOverview(payload) {
@@ -226,6 +332,7 @@ function renderOverview(payload) {
   }
 
   renderInsights(payload.insights || []);
+  renderSocialInsights(payload.socialInsights || [], payload.periodDays || currentPeriod);
   renderOpportunities(payload.opportunities || []);
   renderConnections(payload.connections || []);
   setDataState("live", `Live database connected. Figures cover the last ${payload.periodDays} days. No sample figures are being used.`, "LIVE DATA");
@@ -334,6 +441,80 @@ function navigateTo(viewName, updateUrl = true) {
     window.history.pushState({ view }, "", `#${view}`);
   }
   window.scrollTo({ top: 0, behavior: "auto" });
+}
+
+async function syncMetaInsights() {
+  const buttons = [
+    document.getElementById("connectMetaButton"),
+    document.getElementById("syncMetaInsightsButton")
+  ].filter(Boolean);
+  const message = document.getElementById("connectionActionMessage");
+  const previousLabels = buttons.map((button) => button.textContent);
+
+  buttons.forEach((button) => {
+    button.disabled = true;
+    button.textContent = "Syncing…";
+  });
+  if (message) {
+    message.textContent = "Fetching the latest Facebook Page and Instagram insights…";
+    message.dataset.state = "loading";
+  }
+  showToast("Syncing Meta insights…");
+
+  try {
+    if (!apiUrl) throw new Error("The live API address is not configured.");
+    const token = await getSessionToken();
+    if (!token) throw new Error("Your secure session has expired. Please sign in again.");
+
+    const response = await fetch(apiUrl + "/api/meta/sync", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + token,
+        "Content-Type": "application/json",
+        Accept: "application/json"
+      },
+      body: JSON.stringify({ days: currentPeriod }),
+      cache: "no-store"
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.error || "Meta insights sync failed (" + response.status + ").");
+
+    if (message) {
+      message.textContent = payload.warnings?.length
+        ? "Sync completed with some unavailable metrics: " + payload.warnings.slice(0, 3).join("; ")
+        : "Meta insights synced successfully. " + formatNumber(payload.recordsWritten) + " daily records saved.";
+      message.dataset.state = payload.warnings?.length ? "warning" : "success";
+    }
+    showToast("Meta insights sync completed.");
+    await loadOverview(currentPeriod, { keepPrevious: true });
+  } catch (error) {
+    console.error("Meta insights sync failed:", error);
+    const problem = error?.message || "Could not sync Meta insights.";
+    if (message) {
+      message.textContent = problem;
+      message.dataset.state = "error";
+    }
+    showToast(problem);
+  } finally {
+    buttons.forEach((button, index) => {
+      button.disabled = false;
+      const connected = currentOverview?.connections?.some(
+        (item) => item.provider === "meta" && item.status === "connected"
+      );
+      button.textContent = button.id === "syncMetaInsightsButton"
+        ? (connected ? "Sync insights" : "Connect Meta first")
+        : (connected ? "Sync insights" : "Connect with Meta");
+      if (button.id === "syncMetaInsightsButton") button.disabled = !connected;
+    });
+  }
+}
+
+async function handleMetaAction() {
+  const connected = currentOverview?.connections?.some(
+    (item) => item.provider === "meta" && item.status === "connected"
+  );
+  if (connected) return syncMetaInsights();
+  return connectMeta();
 }
 
 async function connectMeta() {
@@ -495,7 +676,8 @@ async function initDashboard() {
     });
   });
 
-  document.getElementById("connectMetaButton")?.addEventListener("click", connectMeta);
+  document.getElementById("connectMetaButton")?.addEventListener("click", handleMetaAction);
+  document.getElementById("syncMetaInsightsButton")?.addEventListener("click", syncMetaInsights);
   document.getElementById("connectButton")?.addEventListener("click", () => navigateTo("connections"));
   document.getElementById("refreshButton")?.addEventListener("click", () => loadOverview(currentPeriod));
   document.getElementById("exportButton")?.addEventListener("click", exportReport);
