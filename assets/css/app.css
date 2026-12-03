@@ -441,3 +441,26 @@ html[data-theme="dark"] .insight-item p,
 html[data-theme="dark"] .opportunity-item p { color: #b0beb3; }
 html[data-theme="dark"] .source-state.is-connected,
 html[data-theme="dark"] .connection-status.has-connections { color: #a8d4b1; }
+
+
+/* Meta account connection */
+.meta-source { flex-wrap: wrap; }
+.meta-source .source-connect {
+  flex: 1 0 100%;
+  min-height: 34px;
+  margin-top: 3px;
+  padding: 0 11px;
+  border: 1px solid #dce6dc;
+  border-radius: 6px;
+  background: #f7faf6;
+  color: #315c42;
+  font-size: 12px;
+  font-weight: 700;
+}
+.meta-source .source-connect:hover { border-color: #9eb6a1; background: #eef5ef; }
+.meta-source .source-connect:disabled { cursor: wait; opacity: .6; }
+html[data-theme="dark"] .meta-source .source-connect {
+  border-color: #405347;
+  background: #293a30;
+  color: #d0ddd3;
+}
