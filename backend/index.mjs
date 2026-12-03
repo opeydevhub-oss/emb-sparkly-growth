@@ -25,6 +25,12 @@ const META_SCOPES = [
   "instagram_basic",
   "instagram_manage_insights"
 ];
+const GOOGLE_OAUTH_REDIRECT_URI =
+  process.env.GOOGLE_OAUTH_REDIRECT_URI ||
+  "https://br-aged-recipe-bhlh0dw4-growthapi.compute.c-10.eu-central-1.aws.neon.tech/google/oauth/callback";
+const GOOGLE_SEARCH_CONSOLE_SCOPE = "https://www.googleapis.com/auth/webmasters.readonly";
+const GOOGLE_TARGET_SITE_URL =
+  process.env.GOOGLE_SEARCH_CONSOLE_SITE_URL || "https://embsparkly.com/";
 const jwks = createRemoteJWKSet(new URL(process.env.NEON_AUTH_JWKS_URL));
 const issuer = new URL(process.env.NEON_AUTH_BASE_URL).origin;
 const allowedOrigins = new Set(
@@ -95,6 +101,96 @@ function hasMetaSecrets() {
     process.env.META_APP_SECRET &&
     /^[a-fA-F0-9]{64}$/.test(process.env.META_TOKEN_ENCRYPTION_KEY || "")
   );
+}
+
+function hasGoogleSecrets() {
+  return Boolean(
+    process.env.GOOGLE_OAUTH_CLIENT_ID &&
+    process.env.GOOGLE_OAUTH_CLIENT_SECRET &&
+    /^[a-fA-F0-9]{64}$/.test(process.env.META_TOKEN_ENCRYPTION_KEY || "")
+  );
+}
+
+function googleRedirect(status) {
+  const destination = new URL(META_DASHBOARD_URL);
+  destination.searchParams.set("google_connection", status);
+  return Response.redirect(destination.toString(), 302);
+}
+
+async function fetchGoogleJson(url, options = {}) {
+  const response = await fetch(url, {
+    ...options,
+    headers: {
+      Accept: "application/json",
+      ...(options.headers || {})
+    },
+    redirect: "error"
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || payload.error) {
+    const error = new Error(
+      payload.error?.message || payload.error_description || "GOOGLE_API_REQUEST_FAILED"
+    );
+    error.googleStatus = response.status;
+    error.googleCode = payload.error?.status || payload.error || null;
+    throw error;
+  }
+  return payload;
+}
+
+function googlePropertyHost(siteUrl) {
+  if (String(siteUrl).startsWith("sc-domain:")) {
+    return String(siteUrl).slice("sc-domain:".length).toLowerCase().replace(/^www\\./, "");
+  }
+  try {
+    return new URL(siteUrl).hostname.toLowerCase().replace(/^www\\./, "");
+  } catch {
+    return "";
+  }
+}
+
+function googleDateInPacific(date) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Los_Angeles",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return values.year + "-" + values.month + "-" + values.day;
+}
+
+async function getGoogleAccessToken(account) {
+  const currentToken = decryptMetaToken(account.token_ciphertext);
+  const expiry = account.token_expires_at ? new Date(account.token_expires_at).getTime() : 0;
+  if (expiry > Date.now() + 60_000) return currentToken;
+
+  if (!hasGoogleSecrets() || !account.refresh_token_ciphertext) {
+    throw new Error("GOOGLE_REFRESH_TOKEN_UNAVAILABLE");
+  }
+
+  const refreshToken = decryptMetaToken(account.refresh_token_ciphertext);
+  const form = new URLSearchParams({
+    client_id: process.env.GOOGLE_OAUTH_CLIENT_ID,
+    client_secret: process.env.GOOGLE_OAUTH_CLIENT_SECRET,
+    refresh_token: refreshToken,
+    grant_type: "refresh_token"
+  });
+  const token = await fetchGoogleJson("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: form.toString()
+  });
+  if (!token.access_token) throw new Error("GOOGLE_REFRESH_TOKEN_FAILED");
+
+  const expiresAt = Number(token.expires_in) > 0
+    ? new Date(Date.now() + Number(token.expires_in) * 1000).toISOString()
+    : null;
+  await pool.query(
+    "UPDATE connected_accounts SET token_ciphertext = $1, token_expires_at = $2, updated_at = now() WHERE id = $3",
+    [encryptMetaToken(token.access_token), expiresAt, account.id]
+  );
+  return token.access_token;
 }
 
 function encryptMetaToken(token) {
@@ -384,6 +480,326 @@ async function handleMetaOAuthCallback(request, url) {
 }
 
 
+
+async function handleGoogleOAuthStart(request) {
+  const userId = await authenticate(request);
+  if (!userId) return json(request, { error: "Unauthorized" }, 401);
+
+  try {
+    if (!(await requireOwner(userId))) return json(request, { error: "Forbidden" }, 403);
+    if (!hasGoogleSecrets()) {
+      return json(request, {
+        error: "Google Search Console setup is incomplete. Add GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET to the server deployment."
+      }, 503);
+    }
+
+    const state = randomBytes(32).toString("base64url");
+    const stateHash = createHash("sha256").update(state).digest("hex");
+    await pool.query(
+      "DELETE FROM google_oauth_states WHERE expires_at < now() OR consumed_at < now() - interval '1 day'"
+    );
+    await pool.query(
+      "INSERT INTO google_oauth_states (state_hash, owner_id, expires_at) VALUES ($1, $2, now() + interval '10 minutes')",
+      [stateHash, userId]
+    );
+
+    const authorizeUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+    authorizeUrl.searchParams.set("client_id", process.env.GOOGLE_OAUTH_CLIENT_ID);
+    authorizeUrl.searchParams.set("redirect_uri", GOOGLE_OAUTH_REDIRECT_URI);
+    authorizeUrl.searchParams.set("response_type", "code");
+    authorizeUrl.searchParams.set("scope", GOOGLE_SEARCH_CONSOLE_SCOPE);
+    authorizeUrl.searchParams.set("access_type", "offline");
+    authorizeUrl.searchParams.set("prompt", "consent");
+    authorizeUrl.searchParams.set("include_granted_scopes", "true");
+    authorizeUrl.searchParams.set("state", state);
+
+    return json(request, { authorizeUrl: authorizeUrl.toString() });
+  } catch (error) {
+    console.error("Google OAuth start failed", { code: error?.code || "UNKNOWN" });
+    return json(request, { error: "Could not start Google Search Console connection." }, 500);
+  }
+}
+
+async function handleGoogleOAuthCallback(request, url) {
+  if (url.searchParams.has("error")) {
+    return googleRedirect("cancelled");
+  }
+
+  const code = url.searchParams.get("code");
+  const state = url.searchParams.get("state");
+  if (!code || !state || !hasGoogleSecrets()) return googleRedirect("setup_required");
+
+  try {
+    const stateHash = createHash("sha256").update(state).digest("hex");
+    const consumed = await pool.query(
+      "UPDATE google_oauth_states SET consumed_at = now() WHERE state_hash = $1 AND consumed_at IS NULL AND expires_at > now() RETURNING owner_id",
+      [stateHash]
+    );
+    const ownerId = consumed.rows[0]?.owner_id;
+    if (!ownerId || !(await requireOwner(ownerId))) return googleRedirect("invalid_state");
+
+    const tokenForm = new URLSearchParams({
+      code,
+      client_id: process.env.GOOGLE_OAUTH_CLIENT_ID,
+      client_secret: process.env.GOOGLE_OAUTH_CLIENT_SECRET,
+      redirect_uri: GOOGLE_OAUTH_REDIRECT_URI,
+      grant_type: "authorization_code"
+    });
+    const token = await fetchGoogleJson("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: tokenForm.toString()
+    });
+    if (!token.access_token) return googleRedirect("token_exchange_failed");
+
+    const sites = await fetchGoogleJson("https://www.googleapis.com/webmasters/v3/sites", {
+      headers: { Authorization: "Bearer " + token.access_token }
+    });
+    const siteEntries = Array.isArray(sites.siteEntry) ? sites.siteEntry : [];
+    const targetHost = googlePropertyHost(GOOGLE_TARGET_SITE_URL);
+    const site = siteEntries.find((item) => item.siteUrl === GOOGLE_TARGET_SITE_URL) ||
+      siteEntries.find((item) => item.siteUrl === "sc-domain:" + targetHost) ||
+      siteEntries.find((item) => googlePropertyHost(item.siteUrl) === targetHost);
+
+    if (!site?.siteUrl) {
+      console.info("Google Search Console property is not available to the authorised account", {
+        targetHost,
+        visiblePropertyCount: siteEntries.length
+      });
+      return googleRedirect("property_not_found");
+    }
+
+    const existing = await pool.query(
+      "SELECT refresh_token_ciphertext FROM connected_accounts WHERE provider = 'google_search_console' AND external_account_id = $1 LIMIT 1",
+      [site.siteUrl]
+    );
+    const refreshToken = token.refresh_token ||
+      existing.rows[0]?.refresh_token_ciphertext
+        ? (token.refresh_token ? encryptMetaToken(token.refresh_token) : existing.rows[0].refresh_token_ciphertext)
+        : null;
+
+    if (!refreshToken) return googleRedirect("offline_access_missing");
+
+    const expiresAt = Number(token.expires_in) > 0
+      ? new Date(Date.now() + Number(token.expires_in) * 1000).toISOString()
+      : null;
+    const scopes = [GOOGLE_SEARCH_CONSOLE_SCOPE];
+    const metadata = {
+      site_url: site.siteUrl,
+      permission_level: site.permissionLevel || null,
+      auth_method: "google_oauth_web",
+      connected_at: new Date().toISOString()
+    };
+
+    await pool.query(
+      "INSERT INTO connected_accounts (provider, account_label, external_account_id, status, scopes, token_ciphertext, refresh_token_ciphertext, token_expires_at, metadata, last_error, updated_at) " +
+      "VALUES ('google_search_console', $1, $2, 'connected', $3::text[], $4, $5, $6, $7::jsonb, NULL, now()) " +
+      "ON CONFLICT (provider, external_account_id) DO UPDATE SET " +
+      "account_label = EXCLUDED.account_label, status = 'connected', scopes = EXCLUDED.scopes, " +
+      "token_ciphertext = EXCLUDED.token_ciphertext, " +
+      "refresh_token_ciphertext = COALESCE(EXCLUDED.refresh_token_ciphertext, connected_accounts.refresh_token_ciphertext), " +
+      "token_expires_at = EXCLUDED.token_expires_at, metadata = EXCLUDED.metadata, last_error = NULL, updated_at = now()",
+      [
+        "Google Search Console: " + site.siteUrl,
+        site.siteUrl,
+        scopes,
+        encryptMetaToken(token.access_token),
+        refreshToken,
+        expiresAt,
+        JSON.stringify(metadata)
+      ]
+    );
+
+    return googleRedirect("connected");
+  } catch (error) {
+    console.error("Google OAuth callback failed", {
+      message: error?.message || "Unknown Google OAuth error",
+      status: error?.googleStatus || null
+    });
+    return googleRedirect("failed");
+  }
+}
+
+async function handleGoogleSearchSync(request) {
+  const userId = await authenticate(request);
+  if (!userId) return json(request, { error: "Unauthorized" }, 401);
+
+  let accountId = null;
+  let syncLogId = null;
+  try {
+    if (!(await requireOwner(userId))) return json(request, { error: "Forbidden" }, 403);
+    if (!hasGoogleSecrets()) {
+      return json(request, { error: "Google Search Console credentials are not configured on the server." }, 503);
+    }
+
+    const body = await request.json().catch(() => ({}));
+    const requestedDays = Number(body.days || 30);
+    const days = [7, 30, 90].includes(requestedDays) ? requestedDays : 30;
+
+    const accountResult = await pool.query(
+      "SELECT id, external_account_id, token_ciphertext, refresh_token_ciphertext, token_expires_at, metadata " +
+      "FROM connected_accounts WHERE provider = 'google_search_console' AND status = 'connected' " +
+      "ORDER BY updated_at DESC LIMIT 1"
+    );
+    const account = accountResult.rows[0];
+    if (!account) {
+      return json(request, { error: "Connect the EMB SPARKLY Google Search Console property first." }, 409);
+    }
+    accountId = account.id;
+
+    const accessToken = await getGoogleAccessToken(account);
+    const now = new Date();
+    const pacificToday = googleDateInPacific(now);
+    const endObject = new Date(pacificToday + "T00:00:00Z");
+    endObject.setUTCDate(endObject.getUTCDate() - 3);
+    const endDate = endObject.toISOString().slice(0, 10);
+    const startObject = new Date(endObject);
+    startObject.setUTCDate(startObject.getUTCDate() - (days - 1));
+    const startDate = startObject.toISOString().slice(0, 10);
+    const propertyUrl = account.external_account_id;
+
+    const logResult = await pool.query(
+      "INSERT INTO integration_sync_logs (connected_account_id, provider, sync_type, status, metadata) " +
+      "VALUES ($1, 'google_search_console', 'search_analytics', 'running', $2::jsonb) RETURNING id",
+      [accountId, JSON.stringify({ days, start_date: startDate, end_date: endDate, property_url: propertyUrl })]
+    );
+    syncLogId = logResult.rows[0]?.id || null;
+
+    const groups = [
+      { name: "daily", dimensions: ["date"] },
+      { name: "query", dimensions: ["date", "query"] },
+      { name: "page", dimensions: ["date", "page"] }
+    ];
+    let recordsRead = 0;
+    let recordsWritten = 0;
+    const warnings = [];
+
+    for (const group of groups) {
+      try {
+        let startRow = 0;
+        let pageCount = 0;
+        while (pageCount < 4) {
+          const endpoint = "https://www.googleapis.com/webmasters/v3/sites/" +
+            encodeURIComponent(propertyUrl) + "/searchAnalytics/query";
+          const payload = await fetchGoogleJson(endpoint, {
+            method: "POST",
+            headers: {
+              Authorization: "Bearer " + accessToken,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              startDate,
+              endDate,
+              dimensions: group.dimensions,
+              type: "web",
+              dataState: "final",
+              rowLimit: 25000,
+              startRow
+            })
+          });
+          const rows = Array.isArray(payload.rows) ? payload.rows : [];
+          recordsRead += rows.length;
+
+          for (const row of rows) {
+            const keys = Array.isArray(row.keys) ? row.keys : [];
+            const metricDate = keys[0];
+            if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(metricDate || ""))) continue;
+            const queryText = group.name === "query" ? String(keys[1] || "") : "__all_queries__";
+            const pageUrl = group.name === "page" ? String(keys[1] || "") : "__all_pages__";
+            const countryCode = "ALL";
+            const device = "ALL";
+
+            await pool.query(
+              "INSERT INTO search_metrics (connected_account_id, property_url, query_text, page_url, country_code, device, clicks, impressions, ctr, average_position, metric_date, metadata) " +
+              "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::date, $12::jsonb) " +
+              "ON CONFLICT (property_url, query_text, page_url, country_code, device, metric_date) DO UPDATE SET " +
+              "connected_account_id = EXCLUDED.connected_account_id, clicks = EXCLUDED.clicks, impressions = EXCLUDED.impressions, " +
+              "ctr = EXCLUDED.ctr, average_position = EXCLUDED.average_position, metadata = EXCLUDED.metadata, imported_at = now()",
+              [
+                accountId,
+                propertyUrl,
+                queryText,
+                pageUrl,
+                countryCode,
+                device,
+                Math.round(Number(row.clicks || 0)),
+                Math.round(Number(row.impressions || 0)),
+                Number.isFinite(Number(row.ctr)) ? Number(row.ctr) : null,
+                Number.isFinite(Number(row.position)) ? Number(row.position) : null,
+                metricDate,
+                JSON.stringify({
+                  dimension_group: group.name,
+                  sync_days: days,
+                  start_date: startDate,
+                  end_date: endDate
+                })
+              ]
+            );
+            recordsWritten += 1;
+          }
+
+          pageCount += 1;
+          if (rows.length < 25000) break;
+          startRow += 25000;
+        }
+      } catch (error) {
+        warnings.push(group.name + ": " + (error?.message || "Google Search Console request failed"));
+      }
+    }
+
+    if (recordsWritten === 0 && warnings.length) {
+      throw new Error("GOOGLE_SEARCH_SYNC_UNAVAILABLE: " + warnings.slice(0, 2).join("; "));
+    }
+
+    const warningSummary = warnings.length ? warnings.join("; ").slice(0, 900) : null;
+    await pool.query(
+      "UPDATE connected_accounts SET last_synced_at = now(), last_error = $1, updated_at = now() WHERE id = $2",
+      [warningSummary, accountId]
+    );
+    if (syncLogId) {
+      await pool.query(
+        "UPDATE integration_sync_logs SET status = $1, records_read = $2, records_written = $3, finished_at = now(), error_summary = $4, metadata = metadata || $5::jsonb WHERE id = $6",
+        [warnings.length ? "partial" : "success", recordsRead, recordsWritten, warningSummary, JSON.stringify({ dimension_groups: groups.map((item) => item.name) }), syncLogId]
+      );
+    }
+
+    return json(request, {
+      ok: true,
+      days,
+      startDate,
+      endDate,
+      recordsRead,
+      recordsWritten,
+      warnings,
+      syncedAt: new Date().toISOString()
+    });
+  } catch (error) {
+    const message = error?.message || "Google Search Console sync failed.";
+    const safeSummary = message.startsWith("GOOGLE_SEARCH_SYNC_UNAVAILABLE")
+      ? message.slice(0, 900)
+      : ["GOOGLE_REFRESH_TOKEN_UNAVAILABLE", "GOOGLE_REFRESH_TOKEN_FAILED"].includes(message)
+        ? message
+        : "Google Search Console sync failed. Please reconnect the account and try again.";
+    if (syncLogId) {
+      await pool.query(
+        "UPDATE integration_sync_logs SET status = 'failed', finished_at = now(), error_summary = $1 WHERE id = $2",
+        [safeSummary, syncLogId]
+      ).catch(() => {});
+    }
+    if (accountId) {
+      await pool.query(
+        "UPDATE connected_accounts SET last_error = $1, updated_at = now() WHERE id = $2",
+        [safeSummary, accountId]
+      ).catch(() => {});
+    }
+    console.error("Google Search Console sync failed", {
+      message: safeSummary,
+      status: error?.googleStatus || null
+    });
+    return json(request, { error: safeSummary }, 502);
+  }
+}
+
 async function handleMetaInsightsSync(request) {
   const userId = await authenticate(request);
   if (!userId) return json(request, { error: "Unauthorized" }, 401);
@@ -637,8 +1053,20 @@ export default {
       return handleMetaOAuthCallback(request, url);
     }
 
+    if (request.method === "GET" && url.pathname === "/google/oauth/callback") {
+      return handleGoogleOAuthCallback(request, url);
+    }
+
     if (request.method === "POST" && url.pathname === "/meta/oauth/start") {
       return handleMetaOAuthStart(request);
+    }
+
+    if (request.method === "POST" && url.pathname === "/google/oauth/start") {
+      return handleGoogleOAuthStart(request);
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/google-search-console/sync") {
+      return handleGoogleSearchSync(request);
     }
 
     if (request.method === "POST" && url.pathname === "/api/meta/sync") {
@@ -672,7 +1100,8 @@ export default {
         insights,
         approvals,
         connections,
-        socialMetrics
+        socialMetrics,
+        searchQueries
       ] = await Promise.all([
         pool.query(
           "SELECT count(*)::int AS total FROM website_events WHERE occurred_at >= now() - ($1 * interval '1 day')",
@@ -687,7 +1116,9 @@ export default {
           [days]
         ),
         pool.query(
-          "SELECT coalesce(sum(clicks), 0)::int AS clicks, coalesce(sum(impressions), 0)::int AS impressions FROM search_metrics WHERE metric_date >= (current_date - ($1::integer * INTERVAL '1 day'))::date",
+          "SELECT coalesce(sum(clicks), 0)::int AS clicks, coalesce(sum(impressions), 0)::int AS impressions FROM search_metrics " +
+          "WHERE metric_date >= (current_date - ($1::integer * INTERVAL '1 day'))::date " +
+          "AND query_text = '__all_queries__' AND page_url = '__all_pages__' AND country_code = 'ALL' AND device = 'ALL'",
           [days]
         ),
         pool.query(
@@ -708,6 +1139,15 @@ export default {
           "WHERE ca.provider = 'meta' AND ca.status = 'connected' AND sm.metric_date >= current_date - ($1 * interval '1 day') " +
           "ORDER BY sm.metric_date DESC, sm.platform, sm.metric_name",
           [days]
+        ),
+        pool.query(
+          "SELECT query_text, coalesce(sum(clicks), 0)::int AS clicks, coalesce(sum(impressions), 0)::int AS impressions, " +
+          "CASE WHEN sum(impressions) > 0 THEN sum(clicks)::numeric / sum(impressions) ELSE 0 END AS ctr, " +
+          "CASE WHEN sum(impressions) > 0 THEN sum(average_position * impressions) / sum(impressions) ELSE NULL END AS average_position " +
+          "FROM search_metrics WHERE metric_date >= current_date - ($1 * interval '1 day') " +
+          "AND query_text <> '__all_queries__' AND page_url = '__all_pages__' AND country_code = 'ALL' AND device = 'ALL' " +
+          "GROUP BY query_text ORDER BY clicks DESC, impressions DESC LIMIT 50",
+          [days]
         )
       ]);
 
@@ -726,6 +1166,7 @@ export default {
         pendingApprovals: approvals.rows[0].total,
         connections: connections.rows,
         socialInsights: socialMetrics.rows,
+        searchQueries: searchQueries.rows,
         dataStatus: "database"
       });
     } catch (error) {
