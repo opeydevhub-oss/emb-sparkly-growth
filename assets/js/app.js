@@ -217,6 +217,71 @@ async function requireSession() {
   return true;
 }
 
+async function connectMeta() {
+  const button = document.getElementById("connectMetaButton");
+  if (button?.disabled) return;
+  const originalLabel = button?.textContent || "Connect with Meta";
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Opening Meta…";
+  }
+
+  try {
+    if (!apiUrl) throw new Error("The live API address is not configured.");
+    const token = await getJWTToken();
+    if (typeof token !== "string" || token.split(".").length !== 3) {
+      throw new Error("Please sign in again before connecting Meta.");
+    }
+
+    const response = await fetch(apiUrl + "/meta/oauth/start", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + token,
+        "Content-Type": "application/json",
+        Accept: "application/json"
+      },
+      body: "{}"
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(payload.error || "Meta connection could not be started.");
+    }
+    if (!payload.authorizeUrl) {
+      throw new Error("Meta did not return an authorisation link.");
+    }
+    window.location.assign(payload.authorizeUrl);
+  } catch (error) {
+    console.error("Meta connection could not start:", error);
+    showToast(error?.message || "Could not connect Meta. Please try again.");
+    if (button) {
+      button.disabled = false;
+      button.textContent = originalLabel;
+    }
+  }
+}
+
+function handleMetaOAuthReturn() {
+  const params = new URLSearchParams(window.location.search);
+  const status = params.get("meta_connection");
+  if (!status) return;
+
+  const messages = {
+    connected: "Facebook and Instagram are now connected to EMB SPARKLY.",
+    cancelled: "Meta connection was cancelled.",
+    setup_required: "Meta setup is incomplete. The server still needs its app secret and encryption key.",
+    invalid_state: "This connection link expired. Please start again.",
+    assets_not_found: "The EMB SPARKLY Facebook Page and linked Instagram account were not both found.",
+    instagram_mismatch: "The linked Instagram account did not match emb_sparkly.",
+    token_exchange_failed: "Meta could not complete the authorisation. Please try again.",
+    failed: "Meta connection failed. Please try again."
+  };
+  showToast(messages[status] || "Meta connection could not be completed.");
+  params.delete("meta_connection");
+  const query = params.toString();
+  const cleanUrl = window.location.pathname + (query ? "?" + query : "") + window.location.hash;
+  window.history.replaceState({}, document.title, cleanUrl);
+}
+
 async function signOut() {
   const button = document.getElementById("signOutButton");
   if (button) button.disabled = true;
@@ -280,14 +345,17 @@ async function initDashboard() {
     });
   });
 
+  document.getElementById("connectMetaButton")?.addEventListener("click", connectMeta);
+
   document.getElementById("connectButton")?.addEventListener("click", () => {
     document.getElementById("connections")?.scrollIntoView({ behavior: "smooth", block: "center" });
-    showToast("Platform connections require the EMB SPARKLY owner's authorisation.");
+    connectMeta();
   });
 
   document.getElementById("exportButton")?.addEventListener("click", exportReport);
   document.getElementById("signOutButton")?.addEventListener("click", signOut);
 
+  handleMetaOAuthReturn();
   await loadOverview(30);
 
   if ("serviceWorker" in navigator && import.meta.env.PROD) {
