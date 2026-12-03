@@ -46,7 +46,7 @@ self.addEventListener("fetch", (event) => {
   // prevents an installed PWA from keeping an old dashboard build indefinitely.
   const isAppCode = request.destination === "script" ||
     request.destination === "style" ||
-    /\\.(?:m?js|css)$/.test(url.pathname);
+    /\.(?:m?js|css)$/.test(url.pathname);
 
   if (request.mode === "navigate" || request.destination === "document" || isAppCode) {
     event.respondWith(networkFirst(request));
