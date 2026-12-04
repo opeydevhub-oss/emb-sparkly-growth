@@ -1,4 +1,5 @@
 import { createHash, randomBytes, createCipheriv, createDecipheriv, timingSafeEqual } from "node:crypto";
+// Deployment refresh: apply the Tavily API secret configured in GitHub Actions.
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import pg from "pg";
 import { attachDatabasePool } from "@neon/functions";
@@ -1596,44 +1597,54 @@ const PUBLIC_LEAD_STATUSES = new Set([
 ]);
 
 const LEAD_INTENT_PHRASES = [
-  "looking for", "where can i buy", "where to buy", "where can i find",
-  "where to get", "anyone selling", "who sells", "need to order",
-  "recommend a store", "recommend any store", "looking for recommendations",
-  "where can i get", "anyone know where", "any suggestions where",
-  "does anyone know where", "where do you get"
+  "looking for", "looking to buy", "looking to get", "want to buy",
+  "where can i buy", "where to buy", "where can i find", "where can i get",
+  "where to get", "where can i shop", "where should i shop",
+  "anyone selling", "does anyone sell", "who sells", "need to order",
+  "trying to find", "searching for", "need to find",
+  "recommend a store", "recommend any store", "store recommendations",
+  "shop recommendations", "looking for recommendations", "any recommendations",
+  "recommendations for", "can anyone recommend", "any suggestions where",
+  "does anyone know where", "anyone know where", "where do you get",
+  "suggest a store"
 ];
 
 function leadIntentFor(result, category) {
   const text = String(result.title || "") + " " + String(result.description || "");
   const lower = text.toLowerCase();
-  const irrelevantPhrases = ["looking for a job", "looking for work", "seeking employment", "job opening", "hiring now", "wholesale supplier", "looking for suppliers", "looking for a reseller", "become a distributor", "model wanted", "giveaway", "free sample"];
+  const irrelevantPhrases = [
+    "looking for a job", "looking for work", "seeking employment", "job opening",
+    "hiring now", "wholesale supplier", "looking for suppliers", "looking for a reseller",
+    "become a distributor", "model wanted", "giveaway", "free sample",
+    "sell your products", "marketing services"
+  ];
   if (irrelevantPhrases.some((phrase) => lower.includes(phrase))) return null;
+
   const matched = LEAD_INTENT_PHRASES.filter((phrase) => lower.includes(phrase));
-  if (!matched.length) return null;
-
   const productTerms = category === "clothing"
-    ? ["clothing", "outfit", "dress", "fashion", "bag", "handbag", "wear", "abaya", "jacket", "shoes"]
+    ? ["clothing", "clothes", "outfit", "dress", "fashion", "apparel", "bag", "handbag", "wear", "abaya", "modest", "african wear", "ankara", "kaftan", "jacket", "shoes", "accessories"]
     : category === "food"
-      ? ["food", "groceries", "african food", "seasoning", "snack", "pantry", "spice", "ingredient"]
-      : ["clothing", "outfit", "dress", "fashion", "bag", "food", "groceries", "african food", "seasoning", "snack", "pantry"];
+      ? ["food", "groceries", "african food", "nigerian food", "seasoning", "snack", "pantry", "spice", "ingredient", "grocery"]
+      : ["clothing", "clothes", "outfit", "dress", "fashion", "apparel", "bag", "handbag", "wear", "abaya", "modest", "african wear", "ankara", "kaftan", "food", "groceries", "african food", "nigerian food", "seasoning", "snack", "pantry", "spice"];
   const matchedProducts = productTerms.filter((term) => lower.includes(term));
-  const strong = matched.some((phrase) => [
-    "looking for", "where can i buy", "where to buy", "anyone selling",
-    "need to order", "where can i get"
-  ].includes(phrase));
-  const score = Math.min(95, (strong ? 55 : 35) + (matchedProducts.length ? 25 : 0) + (result.page_age ? 5 : 0));
-  if (score < 45) return null;
+  if (!matchedProducts.length || !matched.length) return null;
 
+  const strong = matched.some((phrase) => [
+    "looking for", "looking to buy", "want to buy", "where can i buy",
+    "where to buy", "where can i get", "anyone selling", "does anyone sell",
+    "who sells", "need to order", "trying to find", "searching for"
+  ].includes(phrase));
+  const score = Math.min(95, (strong ? 60 : 45) + 20 + (result.page_age ? 5 : 0));
   return {
     score,
     phrase: matched[0],
     reasons: [
-      "Buying-intent wording: “" + matched[0] + "”",
-      ...(matchedProducts.length ? ["Product terms: " + matchedProducts.slice(0, 4).join(", ")] : []),
+      "Buying-intent or recommendation wording: “" + matched[0] + "”",
+      "Product terms: " + matchedProducts.slice(0, 4).join(", "),
       ...(result.page_age ? ["Search index reports freshness: " + result.page_age] : [])
     ],
     category: category === "all"
-      ? (matchedProducts.some((term) => ["food", "groceries", "african food", "seasoning", "snack", "pantry"].includes(term)) ? "food" : "clothing")
+      ? (matchedProducts.some((term) => ["food", "groceries", "african food", "nigerian food", "seasoning", "snack", "pantry", "spice"].includes(term)) ? "food" : "clothing")
       : category
   };
 }
@@ -1664,24 +1675,23 @@ function leadPlatform(hostname) {
 
 async function tavilyWebSearch(query, options) {
   const countryNames = {
-    US: "united states",
-    CA: "canada",
-    GB: "united kingdom",
-    AU: "australia",
-    NG: "nigeria"
+    US: "United States",
+    CA: "Canada",
+    GB: "United Kingdom",
+    AU: "Australia",
+    NG: "Nigeria"
   };
   const timeRanges = { pd: "day", pw: "week", pm: "month", py: "year" };
   const body = {
     query,
     search_depth: "basic",
     topic: "general",
-    max_results: 10,
-    include_published_date: true,
+    max_results: 20,
     include_answer: false,
     include_raw_content: false,
     include_images: false,
     safe_search: true,
-    language: "en"
+    filter_by_language: true
   };
   if (options.country && options.country !== "ALL" && countryNames[options.country]) {
     body.country = countryNames[options.country];
@@ -1825,29 +1835,35 @@ async function handlePublicLeadDiscover(request) {
   const category = ["clothing", "food", "all"].includes(body?.category) ? body.category : "all";
   const platform = ["all", "facebook", "instagram", "reddit", "web"].includes(body?.platform) ? body.platform : "all";
   const freshness = ["pd", "pw", "pm", "py"].includes(body?.freshness) ? body.freshness : "pw";
-  const platformSites = {
-    facebook: [{ key: "facebook", site: "site:facebook.com", domains: ["facebook.com"] }],
-    instagram: [{ key: "instagram", site: "site:instagram.com", domains: ["instagram.com"] }],
-    reddit: [{ key: "reddit", site: "site:reddit.com", domains: ["reddit.com"] }],
-    web: [{ key: "web", site: "", domains: [] }],
-    all: [
-      { key: "facebook", site: "site:facebook.com", domains: ["facebook.com"] },
-      { key: "instagram", site: "site:instagram.com", domains: ["instagram.com"] },
-      { key: "reddit", site: "site:reddit.com", domains: ["reddit.com"] },
-      { key: "web", site: "", domains: [] }
-    ]
+  const platformDomains = {
+    facebook: ["facebook.com"],
+    instagram: ["instagram.com"],
+    reddit: ["reddit.com"],
+    web: []
   };
   const categoryTerms = {
-    clothing: "(clothing OR outfit OR outfits OR dress OR dresses OR fashion OR handbag OR bags)",
-    food: '("African food" OR groceries OR seasoning OR snacks OR pantry OR "food items")',
-    all: '((clothing OR outfit OR outfits OR dress OR dresses OR fashion OR handbag OR bags) OR ("African food" OR groceries OR seasoning OR snacks OR pantry))'
+    clothing: "clothing, clothes, outfits, dresses, abayas, handbags and fashion accessories",
+    food: "African food, groceries, food items, seasonings, spices and snacks",
+    all: "clothing, outfits, dresses, abayas, handbags, African food, groceries, seasonings, spices and snacks"
   };
-  const intentTerms = '("looking for" OR "where can I buy" OR "where to buy" OR "where can I find" OR "where to get" OR "anyone selling" OR "who sells" OR "need to order" OR "recommend a store" OR "recommend any store" OR "looking for recommendations" OR "where can I get" OR "anyone know where" OR "any suggestions where" OR "does anyone know where" OR "where do you get")';
-  const queries = platformSites[platform].map((source) => ({
-    platform: source.key,
-    domains: source.domains,
-    query: [source.site, intentTerms, categoryTerms[category]].filter(Boolean).join(" ")
-  }));
+  const marketNames = {
+    US: "the United States",
+    CA: "Canada",
+    GB: "the United Kingdom",
+    AU: "Australia",
+    NG: "Nigeria",
+    ALL: "around the world"
+  };
+  const marketPhrase = marketNames[country] || "the United States";
+  const query = "Public social posts, community questions and forum discussions from people in " + marketPhrase +
+    " who are looking to buy " + categoryTerms[category] +
+    ". Find first-person requests asking where to buy or get these products, who sells them, or asking for shop and product recommendations. " +
+    "Prioritise people expressing their own shopping need. Exclude job searches, wholesale supplier requests, seller advertisements and giveaways.";
+  const queries = [{
+    platform,
+    domains: platform === "all" ? [] : platformDomains[platform],
+    query
+  }];
   const run = await pool.query(
     "INSERT INTO lead_search_runs (owner_id, provider, run_status, filters, query_count, started_at) " +
     "VALUES ($1, 'tavily', 'running', $2::jsonb, $3, now()) RETURNING id",
@@ -1926,7 +1942,11 @@ async function handlePublicLeadDiscover(request) {
     return json(request, {
       ok: true, provider: "tavily", queriesRun: queries.length, resultsSeen,
       candidatesFound: candidates.length, leadsAdded: saved, duplicates,
-      message: saved ? saved + " new buying-interest prospects were saved for manual review." : "Search completed, but no new matching buying-interest posts were found. Try a broader time range or another category."
+      message: saved
+        ? saved + " new buying-interest prospects were saved for manual review."
+        : resultsSeen
+          ? "Tavily returned " + resultsSeen + " public pages, but none clearly matched both a relevant product and buying-interest wording. Try a wider date range or a specific product category."
+          : "Tavily returned no indexed pages for that combination. Try All sources or a wider date range."
     });
   } catch (error) {
     await pool.query(
