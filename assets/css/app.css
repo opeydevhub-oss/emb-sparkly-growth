@@ -556,3 +556,86 @@ html[data-theme="dark"] .connection-summary { color: #c6d9ca; }
 .search-query-table .search-query-text { max-width: 340px; overflow: hidden; text-overflow: ellipsis; text-align: left; font-weight: 600; }
 html[data-theme="dark"] .search-query-table th { background: #293a30; color: #aab8ae; }
 html[data-theme="dark"] .search-query-table td { color: #d0ddd3; border-color: var(--line); }
+
+
+/* Customer engagement workspace */
+.enquiry-capture-panel { margin-bottom: 16px; padding: 22px; }
+.enquiry-form { display: grid; gap: 14px; margin-top: 16px; }
+.enquiry-form-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.enquiry-form label { display: grid; gap: 6px; color: #52665a; font-size: 12px; font-weight: 700; }
+.enquiry-form label span { color: #9aa59d; font-size: 10px; font-weight: 500; }
+.enquiry-form input, .enquiry-form select, .enquiry-form textarea {
+  width: 100%; min-width: 0; padding: 10px 11px; border: 1px solid #e2e9e2; border-radius: 7px;
+  outline: none; background: #fbfcfa; color: #35483b; font-size: 13px; font-weight: 500;
+}
+.enquiry-form textarea { resize: vertical; line-height: 1.55; }
+.enquiry-form input:focus, .enquiry-form select:focus, .enquiry-form textarea:focus { border-color: #91ae98; box-shadow: 0 0 0 3px rgba(89,132,99,.1); }
+.enquiry-form-actions { display: flex; align-items: center; justify-content: space-between; gap: 15px; }
+.form-note { color: #8d9990; font-size: 11px; line-height: 1.5; }
+.engagement-layout { display: grid; grid-template-columns: minmax(270px,.82fr) minmax(0,1.18fr); gap: 16px; align-items: start; }
+.engagement-inbox-panel, .engagement-thread-panel { min-width: 0; padding: 19px; }
+.conversation-list { display: grid; gap: 8px; margin-top: 15px; }
+.conversation-list-item { display: grid; gap: 7px; width: 100%; padding: 12px; border: 1px solid #e8eee8; border-radius: 9px; background: #fff; color: inherit; text-align: left; }
+.conversation-list-item:hover, .conversation-list-item.is-active { border-color: #b7cbb9; background: #f5f9f4; }
+.conversation-list-top, .conversation-list-bottom { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.conversation-list-top strong { overflow: hidden; color: #405849; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.conversation-list-top span, .conversation-list-bottom span { color: #8b987f; font-size: 10px; text-transform: capitalize; }
+.conversation-list-item p { display: -webkit-box; overflow: hidden; margin: 0; color: #7d8b81; font-size: 11px; line-height: 1.5; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.conversation-list-bottom time { color: #a0aaa3; font-size: 10px; white-space: nowrap; }
+.conversation-thread { display: flex; flex-direction: column; gap: 11px; min-height: 300px; max-height: 560px; overflow-y: auto; margin-top: 15px; padding: 3px 3px 10px; }
+.message-bubble { width: min(88%, 560px); padding: 12px 13px; border: 1px solid #e7ece7; border-radius: 10px 10px 10px 3px; background: #f7f9f6; }
+.message-bubble.outbound { align-self: flex-end; border-color: #d9e6d9; border-radius: 10px 10px 3px 10px; background: #edf5ed; }
+.message-bubble-heading { display: flex; justify-content: space-between; gap: 10px; color: #6e8174; font-size: 10px; }
+.message-bubble-heading strong { color: #3f5f49; font-weight: 700; }
+.message-bubble-heading time { color: #9ba79e; white-space: nowrap; }
+.message-bubble p { margin: 8px 0 0; color: #44564a; font-size: 13px; line-height: 1.65; overflow-wrap: anywhere; white-space: pre-wrap; }
+.message-state, .message-model { display: block; margin-top: 8px; color: #8a774e; font-size: 10px; font-weight: 700; }
+.message-model { color: #91a097; font-weight: 500; }
+.thread-state-note, .engagement-safety-note { margin: 10px 0 0; color: #8b988f; font-size: 11px; line-height: 1.6; }
+.engagement-safety-note { padding-top: 12px; border-top: 1px solid #edf0ed; }
+.approval-queue { display: grid; gap: 12px; margin-top: 14px; }
+.approval-queue-item { padding: 16px; border: 1px solid #e5ece5; border-radius: 9px; background: #fbfcfa; }
+.approval-queue-item > strong { color: #3e5946; font-size: 14px; }
+.approval-queue-meta { margin: 5px 0 10px; color: #89958d; font-size: 11px; text-transform: capitalize; }
+.approval-queue-item blockquote { margin: 0; padding: 12px 14px; border-left: 3px solid #c3a66b; border-radius: 0 7px 7px 0; background: #fff; color: #485b4c; font-size: 13px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.approval-queue-note { margin: 10px 0; color: #8b968e; font-size: 11px; line-height: 1.5; }
+.approval-queue-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+#aiDraftAvailability[data-state="unavailable"] { color: #9a7446; background: #faf6ed; border-color: #eee3ce; }
+html[data-theme="dark"] .enquiry-form label,
+html[data-theme="dark"] .conversation-list-top strong,
+html[data-theme="dark"] .message-bubble-heading strong,
+html[data-theme="dark"] .approval-queue-item > strong { color: #d9e7dc; }
+html[data-theme="dark"] .enquiry-form input,
+html[data-theme="dark"] .enquiry-form select,
+html[data-theme="dark"] .enquiry-form textarea,
+html[data-theme="dark"] .conversation-list-item,
+html[data-theme="dark"] .message-bubble,
+html[data-theme="dark"] .approval-queue-item,
+html[data-theme="dark"] .approval-queue-item blockquote { background: #24342b; border-color: #405347; color: #d0ddd3; }
+html[data-theme="dark"] .conversation-list-item:hover,
+html[data-theme="dark"] .conversation-list-item.is-active,
+html[data-theme="dark"] .message-bubble.outbound { background: #2b4034; border-color: #58735f; }
+html[data-theme="dark"] .conversation-list-item p,
+html[data-theme="dark"] .conversation-list-bottom time,
+html[data-theme="dark"] .message-bubble p,
+html[data-theme="dark"] .approval-queue-meta,
+html[data-theme="dark"] .approval-queue-note,
+html[data-theme="dark"] .form-note,
+html[data-theme="dark"] .thread-state-note,
+html[data-theme="dark"] .engagement-safety-note { color: #aab8ae; }
+html[data-theme="dark"] .message-bubble-heading,
+html[data-theme="dark"] .message-bubble-heading time,
+html[data-theme="dark"] .message-model { color: #a5b6a9; }
+html[data-theme="dark"] .enquiry-form-actions .form-note,
+html[data-theme="dark"] .engagement-safety-note { border-color: var(--line); }
+html[data-theme="dark"] #aiDraftAvailability[data-state="unavailable"] { background: #403824; border-color: #665638; color: #e0c98e; }
+@media (max-width: 1040px) {
+  .engagement-layout { grid-template-columns: 1fr; }
+  .enquiry-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 580px) {
+  .enquiry-capture-panel, .engagement-inbox-panel, .engagement-thread-panel { padding: 15px; }
+  .enquiry-form-grid { grid-template-columns: 1fr; }
+  .enquiry-form-actions { align-items: flex-start; flex-direction: column; }
+  .message-bubble { width: 96%; }
+}
