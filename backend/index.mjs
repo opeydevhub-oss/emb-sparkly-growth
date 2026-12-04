@@ -1,4 +1,5 @@
 import { createHash, randomBytes, createCipheriv, createDecipheriv, timingSafeEqual } from "node:crypto";
+// Deployment refresh: apply the Tavily API secret configured in GitHub Actions.
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import pg from "pg";
 import { attachDatabasePool } from "@neon/functions";
