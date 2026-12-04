@@ -1675,11 +1675,11 @@ function leadPlatform(hostname) {
 
 async function tavilyWebSearch(query, options) {
   const countryNames = {
-    US: "United States",
-    CA: "Canada",
-    GB: "United Kingdom",
-    AU: "Australia",
-    NG: "Nigeria"
+    US: "united states",
+    CA: "canada",
+    GB: "united kingdom",
+    AU: "australia",
+    NG: "nigeria"
   };
   const timeRanges = { pd: "day", pw: "week", pm: "month", py: "year" };
   const body = {
@@ -1690,8 +1690,10 @@ async function tavilyWebSearch(query, options) {
     include_answer: false,
     include_raw_content: false,
     include_images: false,
+    include_published_date: true,
     safe_search: true,
-    filter_by_language: true
+    language: "en",
+    filter_by_language: false
   };
   if (options.country && options.country !== "ALL" && countryNames[options.country]) {
     body.country = countryNames[options.country];
@@ -1717,13 +1719,19 @@ async function tavilyWebSearch(query, options) {
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const error = new Error(
-      response.status === 401 || response.status === 403
-        ? "Tavily rejected the server key. Check the TAVILY_API_KEY repository secret."
-        : response.status === 429 || response.status === 432
-          ? "The free search allowance or rate limit has been reached. Check Tavily usage and try again after the limit resets."
-          : "Tavily public web search is temporarily unavailable."
-    );
+    let message = "Tavily public web search is temporarily unavailable.";
+    if (response.status === 401 || response.status === 403) {
+      message = "Tavily rejected the server key. Check the TAVILY_API_KEY repository secret.";
+    } else if (response.status === 400 || response.status === 422) {
+      message = "Tavily rejected the search settings (HTTP " + response.status + "). The request filters need attention.";
+    } else if (response.status === 429) {
+      message = "Tavily rate limit reached. Pause before trying again.";
+    } else if (response.status === 432 || response.status === 434) {
+      message = "Tavily reports that this account's current usage allowance or free-tier capacity has been reached. Check the free-plan usage page before trying again.";
+    } else if (response.status === 433) {
+      message = "Tavily's free-tier live search is temporarily at capacity. Try again later.";
+    }
+    const error = new Error(message);
     error.status = response.status;
     throw error;
   }
@@ -1951,7 +1959,7 @@ async function handlePublicLeadDiscover(request) {
   } catch (error) {
     await pool.query(
       "UPDATE lead_search_runs SET run_status = 'failed', error_message = $1, finished_at = now() WHERE id = $2",
-      [String(error?.message || "Search failed").slice(0, 500), runId]
+      [(String(error?.message || "Search failed") + (error?.status ? " (HTTP " + error.status + ")" : "")).slice(0, 500), runId]
     ).catch(() => {});
     console.error("Public lead discovery failed", { message: error?.message || "Unknown search error", status: error?.status || null });
     return json(request, { error: error?.message || "Public web discovery failed." }, error?.status === 429 ? 429 : 502);
