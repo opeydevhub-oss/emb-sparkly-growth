@@ -13,12 +13,11 @@ let overviewRequest = 0;
 const VIEW_TITLES = {
   overview: "Overview",
   opportunities: "Opportunities",
-  engagement: "Customer engagement",
+  engagement: "Customer inbox",
   campaigns: "Campaigns",
   website: "Website intelligence",
   search: "Search intelligence",
-  insights: "AI insights",
-  approvals: "Approvals",
+  insights: "Growth signals",
   connections: "Connected sources"
 };
 
@@ -614,7 +613,7 @@ function navigateTo(viewName, updateUrl = true) {
     window.history.pushState({ view }, "", `#${view}`);
   }
   window.scrollTo({ top: 0, behavior: "auto" });
-  if (view === "engagement" || view === "approvals") loadCustomerEngagement();
+  if (view === "engagement") loadCustomerEngagement();
 }
 
 async function handleGoogleSearchAction() {
