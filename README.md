@@ -14,7 +14,7 @@ A private, mobile-first growth workspace for EMB SPARKLY. The platform is intend
 - [ ] Automated customer-lead capture from the storefront, Meta messages and campaign forms
 - [ ] Direct Instagram, Facebook Messenger and WhatsApp messaging permissions and sending
 - [ ] Automatic enquiry ingestion from social messaging channels
-- [x] Public-web prospect discovery API and lead pipeline (requires a Brave Search API key)
+- [x] Public-web prospect discovery API and lead pipeline (requires a Tavily Search API key)
 - [ ] Campaign creation, attribution and performance reporting
 - [ ] Broader AI growth analysis and approved action workflows
 - [ ] PWA install and offline shell verification
@@ -26,7 +26,7 @@ The dashboard uses connected production data for the integrations that are live.
 
 Customer enquiries can currently be recorded manually in the private workspace. The social media manager handles replies directly in the original channel. The existing Meta integration is read-only: it imports Facebook and Instagram insights but does not ingest messages, publish content or manage advertising.
 
-The Lead discovery workspace searches a licensed public web index for publicly indexed pages matching explicit buying-interest language. It targets public Facebook, Instagram and Reddit search results, saves source links and snippets, scores likely intent, deduplicates URLs and supports manual qualification, contact tracking and conversion stages. Live discovery requires `BRAVE_SEARCH_API_KEY` to be configured as a production API secret. Results remain unverified until a person opens the original page and checks the context. The service does not read private posts or hidden comments, harvest personal contact details, or send outreach messages. See [the setup guide](docs/LEAD_DISCOVERY_SETUP.md) for where to create the key, where to store it in GitHub Actions, and how to deploy it to Neon.
+The Lead discovery workspace searches a licensed public web index for publicly indexed pages matching explicit buying-interest language. It targets public Facebook, Instagram and Reddit search results, saves source links and snippets, scores likely intent, deduplicates URLs and supports manual qualification, contact tracking and conversion stages. Live discovery requires `TAVILY_API_KEY` to be configured as a production API secret. Results remain unverified until a person opens the original page and checks the context. The service does not read private posts or hidden comments, harvest personal contact details, or send outreach messages. See [the setup guide](docs/LEAD_DISCOVERY_SETUP.md) for where to create the key, where to store it in GitHub Actions, and how to deploy it to Neon.
 
 ## Product principles
 
@@ -44,7 +44,7 @@ The Lead discovery workspace searches a licensed public web index for publicly i
 - Database: Neon PostgreSQL.
 - Store backend: existing Supabase order database, synchronised to Neon through an authenticated server-side endpoint.
 - Backend: authenticated Neon Function.
-- Search: Brave Search API for licensed public-web discovery. Search results are candidate signals; human review is required before contact.
+- Search: Tavily Search API for licensed public-web discovery. Search results are candidate signals; human review is required before contact.
 - AI: not required for lead scoring or customer replies. Growth recommendations should be evidence-based.
 - Integrations: read-only Meta insights, Google Search Console, storefront events and store orders.
 - Hosting: GitHub Pages for the dashboard and Neon Functions for the API.
