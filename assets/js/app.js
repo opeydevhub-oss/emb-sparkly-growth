@@ -386,9 +386,12 @@ async function handleLeadDiscoverySubmit(event) {
         freshness: values.get("freshness")
       }
     });
-    if (message) message.textContent = result.message + " Checked " + leadStatText(result.resultsSeen) + " indexed results across " + leadStatText(result.queriesRun) + " searches.";
+    const searchSummary = result.message + " Checked " + leadStatText(result.resultsSeen) +
+      " indexed pages; " + leadStatText(result.candidatesFound) + " passed the intent filter. " +
+      "Estimated usage: " + leadStatText(result.queriesRun) + " free credit(s).";
+    if (message) message.textContent = searchSummary;
     await loadPublicLeads();
-    showToast(result.message || "Public web discovery completed.");
+    showToast((result.leadsAdded || 0) + " new prospects · " + leadStatText(result.resultsSeen) + " pages checked · " + leadStatText(result.queriesRun) + " credit(s).");
   } catch (error) {
     if (message) message.textContent = error.message || "Public web discovery could not be completed.";
     showToast(error.message || "Public web discovery failed.");
