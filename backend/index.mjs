@@ -1902,7 +1902,7 @@ async function handlePublicLeadDiscover(request) {
           canonicalUrl,
           snippet: String(result.description || "").slice(0, 1500),
           domain,
-          sourcePlatform: detectedPlatform === "web" ? group.platform : detectedPlatform,
+          sourcePlatform: detectedPlatform === "web" ? (group.platform === "all" ? "web" : group.platform) : detectedPlatform,
           country,
           market: country === "ALL" ? "Worldwide" : ({ US: "United States", CA: "Canada", GB: "United Kingdom", AU: "Australia", NG: "Nigeria" }[country] || country),
           intent,
