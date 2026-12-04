@@ -12,7 +12,7 @@ let overviewRequest = 0;
 
 const VIEW_TITLES = {
   overview: "Overview",
-  opportunities: "Opportunities",
+  opportunities: "Lead discovery",
   engagement: "Customer inbox",
   campaigns: "Campaigns",
   website: "Website intelligence",
@@ -173,9 +173,9 @@ function renderOpportunitiesInto(target, items = [], compact = false) {
     icon.textContent = "✧";
     const copy = document.createElement("div");
     const title = document.createElement("strong");
-    title.textContent = "No priority opportunities yet";
+    title.textContent = "No public leads yet";
     const description = document.createElement("p");
-    description.textContent = "Opportunities will appear when verified business data identifies a clear action.";
+    description.textContent = "Run a public-web search to find indexed discussions showing buying interest.";
     copy.append(title, description);
     target.append(icon, copy);
     return;
@@ -190,6 +190,256 @@ function renderOpportunities(items = []) {
   renderOpportunitiesInto(document.getElementById("opportunityContent"), items);
   renderOpportunitiesInto(document.getElementById("overviewOpportunityContent"), items, true);
   setText("opportunitiesPageCount", `${items.length} open`);
+}
+
+
+
+const LEAD_STATUS_LABELS = {
+  unverified: "Unverified",
+  qualified: "Qualified",
+  contacted: "Contacted",
+  responded: "Responded",
+  converted: "Converted",
+  not_relevant: "Not relevant",
+  dismissed: "Dismissed"
+};
+let publicLeadRecords = [];
+let publicLeadStats = {};
+
+async function leadApiRequest(path, options = {}) {
+  if (!apiUrl) throw new Error("The live API address is not configured.");
+  let token = await getSessionToken();
+  if (!token) throw new Error("Your secure session has expired. Please sign in again.");
+  const send = () => fetchJsonWithTimeout(apiUrl + path, {
+    method: options.method || "GET",
+    headers: {
+      Authorization: "Bearer " + token,
+      Accept: "application/json",
+      ...(options.body ? { "Content-Type": "application/json" } : {})
+    },
+    ...(options.body ? { body: JSON.stringify(options.body) } : {}),
+    cache: "no-store"
+  }, 30000);
+  let result = await send();
+  if (result.response.status === 401) {
+    token = await getSessionToken(4);
+    if (token) result = await send();
+  }
+  if (!result.response.ok) {
+    throw new Error(result.payload.error || "Lead service request failed (" + result.response.status + ").");
+  }
+  return result.payload;
+}
+
+function leadStatText(value) {
+  return new Intl.NumberFormat().format(Number(value || 0));
+}
+
+function renderLeadStats(stats = {}) {
+  setText("leadTotalStat", leadStatText(stats.total));
+  setText("leadHighIntentStat", leadStatText(stats.high_intent));
+  setText("leadQualifiedStat", leadStatText(stats.qualified));
+  setText("leadConvertedStat", leadStatText(stats.converted));
+  setText("opportunityCount", leadStatText(stats.total));
+  setText("opportunitiesPageCount", leadStatText(stats.total) + " leads");
+  const topPlatform = stats.platforms?.[0];
+  const topCategory = stats.categories?.[0];
+  setText("leadTopSource", topPlatform
+    ? topPlatform.source_platform.charAt(0).toUpperCase() + topPlatform.source_platform.slice(1) + " · " + leadStatText(topPlatform.total) + " leads"
+    : "No source data yet");
+  setText("leadTopCategory", topCategory
+    ? (topCategory.product_category === "food" ? "Food & pantry" : topCategory.product_category === "clothing" ? "Clothing & fashion" : "Other") + " · " + leadStatText(topCategory.total) + " leads"
+    : "No category data yet");
+  setText("leadNextStep", Number(stats.qualified || 0) > 0
+    ? "Review qualified posts and contact people individually"
+    : Number(stats.total || 0) > 0
+      ? "Open each source and qualify relevant posts"
+      : "Run a public-web search");
+}
+
+function makeLeadElement(tag, className, text) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (text !== undefined && text !== null) element.textContent = String(text);
+  return element;
+}
+
+function renderPublicLeadList() {
+  const target = document.getElementById("publicLeadList");
+  if (!target) return;
+  const filter = document.getElementById("leadStatusFilter")?.value || "all";
+  const records = filter === "all"
+    ? publicLeadRecords
+    : publicLeadRecords.filter((lead) => lead.status === filter);
+  setText("leadListSummary", records.length + " shown · " + publicLeadRecords.length + " saved prospects");
+  target.replaceChildren();
+
+  if (!records.length) {
+    const empty = makeLeadElement("div", "detail-empty");
+    empty.append(
+      makeLeadElement("strong", "", filter === "all" ? "No prospects saved yet" : "No prospects in this stage"),
+      makeLeadElement("p", "", filter === "all"
+        ? "Choose your market and product interest, then run Search public web."
+        : "Change the status filter or run another public-web search.")
+    );
+    target.append(empty);
+    return;
+  }
+
+  records.forEach((lead) => {
+    const card = makeLeadElement("article", "lead-card");
+    card.dataset.leadId = lead.id;
+    const header = makeLeadElement("div", "lead-card-header");
+    const title = makeLeadElement("h3", "lead-card-title", lead.title || "Public buying-interest discussion");
+    const score = makeLeadElement("span", "lead-score-badge" + (Number(lead.intent_score) >= 70 ? " is-strong" : ""), Number(lead.intent_score || 0) + " intent");
+    header.append(title, score);
+
+    const snippet = makeLeadElement("p", "lead-snippet", lead.snippet || "The source was indexed, but no preview text was supplied. Open the original page to verify context.");
+    const metadata = makeLeadElement("div", "lead-metadata");
+    metadata.append(
+      makeLeadElement("span", "", lead.source_platform || "web"),
+      makeLeadElement("span", "", lead.market || lead.country_code || "Market not set"),
+      makeLeadElement("span", "", lead.product_category === "food" ? "Food & pantry" : lead.product_category === "clothing" ? "Clothing & fashion" : "Product interest"),
+      makeLeadElement("span", "", lead.source_domain || "")
+    );
+
+    const reason = makeLeadElement("p", "lead-intent-reason",
+      Array.isArray(lead.intent_reasons) ? lead.intent_reasons.join(" · ") : "Buying-interest language matched in the indexed page.");
+    const footer = makeLeadElement("div", "lead-card-footer");
+    const source = makeLeadElement("a", "lead-source-link", "Open original source ↗");
+    source.href = lead.source_url;
+    source.target = "_blank";
+    source.rel = "noopener noreferrer nofollow";
+    footer.append(source, makeLeadElement("span", "lead-discovered-date",
+      lead.discovered_at ? "Found " + new Date(lead.discovered_at).toLocaleDateString() : "Recently found"));
+
+    const controls = makeLeadElement("div", "lead-card-controls");
+    const statusLabel = makeLeadElement("label", "lead-status-control", "Pipeline stage");
+    const status = makeLeadElement("select", "", "");
+    status.dataset.leadStatus = lead.id;
+    Object.entries(LEAD_STATUS_LABELS).forEach(([value, label]) => {
+      const option = makeLeadElement("option", "", label);
+      option.value = value;
+      option.selected = lead.status === value;
+      status.append(option);
+    });
+    statusLabel.append(status);
+
+    const notesLabel = makeLeadElement("label", "lead-notes-control", "Your verification notes");
+    const notes = makeLeadElement("textarea", "", "");
+    notes.rows = 2;
+    notes.maxLength = 1500;
+    notes.placeholder = "Add what you confirmed after opening the original post…";
+    notes.value = lead.notes || "";
+    notes.dataset.leadNotes = lead.id;
+    notesLabel.append(notes);
+    const save = makeLeadElement("button", "button button-light lead-save-button", "Save notes");
+    save.type = "button";
+    save.dataset.leadSave = lead.id;
+    controls.append(statusLabel, notesLabel, save);
+    card.append(header, snippet, metadata, reason, footer, controls);
+    target.append(card);
+  });
+}
+
+async function loadPublicLeads() {
+  try {
+    const payload = await leadApiRequest("/api/leads?limit=150");
+    publicLeadRecords = Array.isArray(payload.leads) ? payload.leads : [];
+    publicLeadStats = payload.stats || {};
+    renderLeadStats(publicLeadStats);
+    renderPublicLeadList();
+    const ready = Boolean(payload.providerConfigured);
+    const badge = document.getElementById("leadProviderState");
+    if (badge) {
+      badge.textContent = ready ? "PUBLIC SEARCH READY" : "SEARCH KEY NEEDED";
+      badge.classList.toggle("is-connected", ready);
+    }
+    setText("leadSearchMessage", ready
+      ? "Search is connected. Results come from publicly indexed pages only; open each original post and verify it before contacting anyone."
+      : "Lead queue is ready, but live discovery is waiting for the BRAVE_SEARCH_API_KEY server secret. Do not paste the key into this dashboard.");
+  } catch (error) {
+    console.error("Lead discovery list could not be loaded:", error);
+    setText("leadSearchMessage", error.message || "Lead discovery data could not be loaded.");
+  }
+}
+
+async function handleLeadDiscoverySubmit(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button[type="submit"]');
+  const message = document.getElementById("leadSearchMessage");
+  const originalLabel = button?.textContent || "Search public web";
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Searching public sources…";
+  }
+  if (message) message.textContent = "Searching public index results for active buying-interest wording. This does not access private posts or hidden comments.";
+  try {
+    const values = new FormData(form);
+    const result = await leadApiRequest("/api/leads/discover", {
+      method: "POST",
+      body: {
+        country: values.get("country"),
+        category: values.get("category"),
+        platform: values.get("platform"),
+        freshness: values.get("freshness")
+      }
+    });
+    if (message) message.textContent = result.message + " Checked " + leadStatText(result.resultsSeen) + " indexed results across " + leadStatText(result.queriesRun) + " searches.";
+    await loadPublicLeads();
+    showToast(result.message || "Public web discovery completed.");
+  } catch (error) {
+    if (message) message.textContent = error.message || "Public web discovery could not be completed.";
+    showToast(error.message || "Public web discovery failed.");
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = originalLabel;
+    }
+  }
+}
+
+async function updatePublicLead(id, body) {
+  await leadApiRequest("/api/leads/update", {
+    method: "POST",
+    body: { id, ...body }
+  });
+  await loadPublicLeads();
+}
+
+function bindLeadDiscovery() {
+  document.getElementById("leadDiscoveryForm")?.addEventListener("submit", handleLeadDiscoverySubmit);
+  document.getElementById("leadStatusFilter")?.addEventListener("change", renderPublicLeadList);
+  const list = document.getElementById("publicLeadList");
+  list?.addEventListener("change", async (event) => {
+    const select = event.target.closest("[data-lead-status]");
+    if (!select) return;
+    select.disabled = true;
+    try {
+      await updatePublicLead(select.dataset.leadStatus, { status: select.value });
+      showToast("Lead stage updated.");
+    } catch (error) {
+      showToast(error.message || "Lead stage could not be updated.");
+    } finally {
+      select.disabled = false;
+    }
+  });
+  list?.addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-lead-save]");
+    if (!button) return;
+    const card = button.closest(".lead-card");
+    const notes = card?.querySelector("[data-lead-notes]");
+    button.disabled = true;
+    try {
+      await updatePublicLead(button.dataset.leadSave, { notes: notes?.value || "" });
+      showToast("Verification notes saved.");
+    } catch (error) {
+      showToast(error.message || "Notes could not be saved.");
+    } finally {
+      button.disabled = false;
+    }
+  });
 }
 
 function renderConnections(items = []) {
@@ -1320,6 +1570,7 @@ async function initDashboard() {
 
   bindNavigation();
   bindCustomerEngagement();
+  bindLeadDiscovery();
   navigateTo(window.location.hash.slice(1) || "overview", false);
 
   menuButton?.addEventListener("click", () => {
@@ -1362,6 +1613,7 @@ async function initDashboard() {
   handleMetaOAuthReturn();
   handleGoogleOAuthReturn();
   await loadOverview(30);
+  await loadPublicLeads();
 }
 
 initDashboard().catch((error) => {
