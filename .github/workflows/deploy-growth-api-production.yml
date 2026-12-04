@@ -155,4 +155,34 @@ jobs:
           });
           console.log("Google start without credentials:", googleStartWithoutLogin.status);
           if (googleStartWithoutLogin.status !== 401) process.exit(1);
+
+          const engagementGet = await fetch(base + "/api/customer-engagement", {
+            headers: { Origin: origin }
+          });
+          console.log("Customer engagement without credentials:", engagementGet.status);
+          if (engagementGet.status !== 401) process.exit(1);
+
+          const engagementCreate = await fetch(base + "/api/customer-engagement/conversations", {
+            method: "POST",
+            headers: { Origin: origin, "Content-Type": "application/json" },
+            body: "{}"
+          });
+          console.log("Customer enquiry create without credentials:", engagementCreate.status);
+          if (engagementCreate.status !== 401) process.exit(1);
+
+          const engagementDraft = await fetch(base + "/api/customer-engagement/drafts", {
+            method: "POST",
+            headers: { Origin: origin, "Content-Type": "application/json" },
+            body: "{}"
+          });
+          console.log("Customer reply draft without credentials:", engagementDraft.status);
+          if (engagementDraft.status !== 401) process.exit(1);
+
+          const customerApproval = await fetch(base + "/api/approvals/customer-reply", {
+            method: "POST",
+            headers: { Origin: origin, "Content-Type": "application/json" },
+            body: "{}"
+          });
+          console.log("Customer reply approval without credentials:", customerApproval.status);
+          if (customerApproval.status !== 401) process.exit(1);
           NODE
