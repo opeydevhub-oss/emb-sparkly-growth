@@ -16,6 +16,7 @@ jobs:
         env:
           AUTH_BASE_URL: https://ep-soft-recipe-bh9t5176.neonauth.c-10.eu-central-1.aws.neon.tech/neondb/auth
           APP_ORIGIN: https://opeydevhub-oss.github.io
+          GROWTH_API_URL: https://br-aged-recipe-bhlh0dw4-growthapi.compute.c-10.eu-central-1.aws.neon.tech
         run: |
           node --input-type=module <<'NODE'
           const base = process.env.AUTH_BASE_URL.replace(/\/+$/, "");
@@ -78,5 +79,9 @@ jobs:
               Origin: origin,
               Accept: "application/json"
             }
+          });
+          await probe("GET protected Growth API", process.env.GROWTH_API_URL.replace(/\\/+$/, "") + "/api/overview?days=30", {
+            method: "GET",
+            headers: { Origin: origin, Accept: "application/json" }
           });
           NODE
