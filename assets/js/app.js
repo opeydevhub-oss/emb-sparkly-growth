@@ -12,6 +12,7 @@ let overviewRequest = 0;
 const VIEW_TITLES = {
   overview: "Overview",
   opportunities: "Opportunities",
+  engagement: "Customer engagement",
   campaigns: "Campaigns",
   website: "Website intelligence",
   search: "Search intelligence",
@@ -200,7 +201,7 @@ function renderConnections(items = []) {
   const storefrontButton = document.getElementById("storefrontStatusButton");
   if (storefrontButton) {
     storefrontButton.textContent = storefrontConnected
-      ? "Tracking active · orders pending"
+      ? "Tracking + order sync active"
       : "Tracking installs with storefront";
   }
 
@@ -532,6 +533,7 @@ function navigateTo(viewName, updateUrl = true) {
     window.history.pushState({ view }, "", `#${view}`);
   }
   window.scrollTo({ top: 0, behavior: "auto" });
+  if (view === "engagement" || view === "approvals") loadCustomerEngagement();
 }
 
 async function handleGoogleSearchAction() {
@@ -876,6 +878,345 @@ function exportReport() {
   URL.revokeObjectURL(url);
 }
 
+
+let customerEngagement = null;
+let selectedConversationId = null;
+
+async function engagementApi(path, method = "GET", body = undefined) {
+  if (!apiUrl) throw new Error("The live API address is not configured.");
+  const token = await getSessionToken();
+  if (!token) throw new Error("Your secure session is not ready. Please sign in again.");
+  const response = await fetch(apiUrl + path, {
+    method,
+    headers: {
+      Authorization: "Bearer " + token,
+      Accept: "application/json",
+      ...(body === undefined ? {} : { "Content-Type": "application/json" })
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    cache: "no-store"
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(payload.error || "Customer engagement request failed.");
+    error.code = payload.code || "";
+    error.status = response.status;
+    throw error;
+  }
+  return payload;
+}
+
+function renderCustomerConversationList(conversations = []) {
+  const target = document.getElementById("conversationList");
+  if (!target) return;
+  target.replaceChildren();
+
+  if (!conversations.length) {
+    target.className = "conversation-list";
+    const empty = document.createElement("div");
+    empty.className = "detail-empty";
+    const heading = document.createElement("strong");
+    heading.textContent = "No enquiries recorded yet";
+    const copy = document.createElement("p");
+    copy.textContent = "Add an enquiry above to start a customer conversation.";
+    empty.append(heading, copy);
+    target.append(empty);
+    return;
+  }
+
+  target.className = "conversation-list";
+  conversations.forEach((conversation) => {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "conversation-list-item";
+    card.classList.toggle("is-active", conversation.id === selectedConversationId);
+    card.setAttribute("aria-pressed", String(conversation.id === selectedConversationId));
+
+    const top = document.createElement("div");
+    top.className = "conversation-list-top";
+    const name = document.createElement("strong");
+    name.textContent = conversation.contact_name || conversation.contact_handle || "Customer";
+    const channel = document.createElement("span");
+    channel.textContent = String(conversation.channel || "other").replaceAll("_", " ");
+    top.append(name, channel);
+
+    const snippet = document.createElement("p");
+    const latest = (conversation.messages || []).slice(-1)[0];
+    snippet.textContent = latest?.body || conversation.subject || "No message yet";
+
+    const bottom = document.createElement("div");
+    bottom.className = "conversation-list-bottom";
+    const status = document.createElement("span");
+    status.textContent = String(conversation.status || "new").replaceAll("_", " ");
+    const time = document.createElement("time");
+    const date = new Date(conversation.last_message_at || conversation.created_at);
+    time.textContent = Number.isFinite(date.getTime())
+      ? new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(date)
+      : "";
+    bottom.append(status, time);
+    card.append(top, snippet, bottom);
+    card.addEventListener("click", () => {
+      selectedConversationId = conversation.id;
+      renderCustomerEngagement(customerEngagement);
+    });
+    target.append(card);
+  });
+}
+
+function renderCustomerConversationThread(conversations = []) {
+  const target = document.getElementById("conversationThread");
+  const draftButton = document.getElementById("draftReplyButton");
+  if (!target) return;
+  const conversation = conversations.find((item) => item.id === selectedConversationId);
+  target.replaceChildren();
+
+  if (!conversation) {
+    setText("threadTitle", "Conversation");
+    setText("threadSubtitle", "Select an enquiry from your inbox.");
+    if (draftButton) draftButton.disabled = true;
+    const empty = document.createElement("div");
+    empty.className = "detail-empty";
+    const heading = document.createElement("strong");
+    heading.textContent = "No conversation selected";
+    const copy = document.createElement("p");
+    copy.textContent = "Choose a recorded enquiry to review its message history and prepare a reply.";
+    empty.append(heading, copy);
+    target.append(empty);
+    return;
+  }
+
+  const displayName = conversation.contact_name || conversation.contact_handle || "Customer";
+  setText("threadTitle", displayName);
+  setText("threadSubtitle", [conversation.channel, conversation.contact_handle].filter(Boolean).join(" · "));
+  if (draftButton) draftButton.disabled = false;
+
+  (conversation.messages || []).forEach((message) => {
+    const bubble = document.createElement("article");
+    bubble.className = "message-bubble " + (message.direction === "outbound" ? "outbound" : "inbound");
+    const heading = document.createElement("div");
+    heading.className = "message-bubble-heading";
+    const sender = document.createElement("strong");
+    sender.textContent = message.direction === "outbound" ? "EMB SPARKLY" : displayName;
+    const time = document.createElement("time");
+    const date = new Date(message.created_at);
+    time.textContent = Number.isFinite(date.getTime())
+      ? new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(date)
+      : "";
+    heading.append(sender, time);
+    const text = document.createElement("p");
+    text.textContent = message.body || "";
+    bubble.append(heading, text);
+
+    if (message.direction === "outbound") {
+      const state = document.createElement("span");
+      state.className = "message-state";
+      const states = {
+        draft: "Draft",
+        pending_approval: "Pending approval · not sent",
+        approved: "Approved · not sent",
+        rejected: "Rejected",
+        sent: "Sent",
+        failed: "Send failed"
+      };
+      state.textContent = states[message.status] || message.status || "Reply";
+      bubble.append(state);
+      if (message.model_name) {
+        const model = document.createElement("span");
+        model.className = "message-model";
+        model.textContent = "AI model · " + message.model_name;
+        bubble.append(model);
+      }
+    }
+    target.append(bubble);
+  });
+
+  const hint = document.createElement("p");
+  hint.className = "thread-state-note";
+  hint.textContent = conversation.status === "drafted"
+    ? "A reply draft exists for this conversation. Check the Approvals page before sending it through an authorised channel."
+    : "This is a manually recorded conversation. No message has been sent from this workspace.";
+  target.append(hint);
+}
+
+function renderCustomerApprovalQueue(approvals = []) {
+  const target = document.getElementById("approvalQueueContent");
+  if (!target) return;
+  target.replaceChildren();
+
+  if (!approvals.length) {
+    target.className = "approval-queue";
+    const empty = document.createElement("div");
+    empty.className = "detail-empty";
+    const heading = document.createElement("strong");
+    heading.textContent = "No customer replies awaiting review";
+    const copy = document.createElement("p");
+    copy.textContent = "AI-generated replies will appear here after an enquiry is recorded.";
+    empty.append(heading, copy);
+    target.append(empty);
+    return;
+  }
+
+  target.className = "approval-queue";
+  approvals.forEach((approval) => {
+    const card = document.createElement("article");
+    card.className = "approval-queue-item";
+    const title = document.createElement("strong");
+    title.textContent = approval.title || "Customer reply";
+    const meta = document.createElement("p");
+    meta.className = "approval-queue-meta";
+    meta.textContent = [approval.channel, approval.contact_name || approval.contact_handle].filter(Boolean).join(" · ");
+    const reply = document.createElement("blockquote");
+    reply.textContent = approval.proposed_payload?.reply || "Reply content unavailable";
+    const note = document.createElement("p");
+    note.className = "approval-queue-note";
+    note.textContent = "Approving records your review only. The reply is not sent automatically.";
+    const actions = document.createElement("div");
+    actions.className = "approval-queue-actions";
+    const approve = document.createElement("button");
+    approve.type = "button";
+    approve.className = "button button-primary";
+    approve.dataset.approvalAction = "approve";
+    approve.dataset.approvalId = approval.id;
+    approve.textContent = "Approve draft";
+    const reject = document.createElement("button");
+    reject.type = "button";
+    reject.className = "button button-light";
+    reject.dataset.approvalAction = "reject";
+    reject.dataset.approvalId = approval.id;
+    reject.textContent = "Reject";
+    actions.append(approve, reject);
+    card.append(title, meta, reply, note, actions);
+    target.append(card);
+  });
+}
+
+function renderCustomerEngagement(payload) {
+  if (!payload) return;
+  customerEngagement = payload;
+  const conversations = payload.conversations || [];
+  if (!conversations.some((item) => item.id === selectedConversationId)) {
+    selectedConversationId = conversations[0]?.id || null;
+  }
+  renderCustomerConversationList(conversations);
+  renderCustomerConversationThread(conversations);
+  renderCustomerApprovalQueue(payload.approvals || []);
+  setText("engagementPageCount", conversations.length + " conversations");
+  setText("engagementCount", formatNumber(payload.counts?.new_count || 0));
+  setText("inboxSummary", formatNumber(payload.counts?.total || 0) + " open · " + formatNumber(payload.counts?.new_count || 0) + " new");
+  setText("engagementPendingReplyCount", formatNumber(payload.counts?.pending_replies || 0) + " awaiting review");
+  const aiStatus = document.getElementById("aiDraftAvailability");
+  if (aiStatus) {
+    aiStatus.textContent = payload.aiAvailable ? "AI drafting ready" : "AI service unavailable";
+    aiStatus.dataset.state = payload.aiAvailable ? "ready" : "unavailable";
+  }
+}
+
+async function loadCustomerEngagement() {
+  const list = document.getElementById("conversationList");
+  try {
+    const payload = await engagementApi("/api/customer-engagement");
+    renderCustomerEngagement(payload);
+  } catch (error) {
+    console.error("Customer engagement could not load:", error);
+    if (list) {
+      list.replaceChildren();
+      const empty = document.createElement("div");
+      empty.className = "detail-empty";
+      const heading = document.createElement("strong");
+      heading.textContent = "Inbox could not be loaded";
+      const copy = document.createElement("p");
+      copy.textContent = error?.message || "Please try again.";
+      empty.append(heading, copy);
+      list.append(empty);
+    }
+    showToast(error?.message || "Customer engagement could not be loaded.");
+  }
+}
+
+async function handleEnquirySubmit(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = document.getElementById("saveEnquiryButton");
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Saving…";
+  }
+  try {
+    const values = new FormData(form);
+    const payload = await engagementApi("/api/customer-engagement/conversations", "POST", {
+      channel: values.get("channel"),
+      contact_name: values.get("contact_name"),
+      contact_handle: values.get("contact_handle"),
+      subject: values.get("subject"),
+      message: values.get("message")
+    });
+    selectedConversationId = payload.conversationId;
+    form.reset();
+    await loadCustomerEngagement();
+    showToast("Customer enquiry saved to the inbox.");
+    await loadOverview(currentPeriod, { keepPrevious: true });
+  } catch (error) {
+    showToast(error?.message || "The customer enquiry could not be saved.");
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = "＋ Save enquiry";
+    }
+  }
+}
+
+async function handleDraftReply() {
+  const button = document.getElementById("draftReplyButton");
+  if (!selectedConversationId || !button) return;
+  button.disabled = true;
+  button.textContent = "Preparing reply…";
+  try {
+    await engagementApi("/api/customer-engagement/drafts", "POST", {
+      conversation_id: selectedConversationId
+    });
+    showToast("AI reply prepared and added to Approvals. It has not been sent.");
+    await loadCustomerEngagement();
+    await loadOverview(currentPeriod, { keepPrevious: true });
+  } catch (error) {
+    showToast(error?.message || "An AI reply could not be prepared.");
+  } finally {
+    button.disabled = !selectedConversationId;
+    button.textContent = "✦ Draft AI reply";
+  }
+}
+
+async function handleCustomerApprovalAction(approvalId, decision, button) {
+  if (!approvalId || !decision) return;
+  if (button) {
+    button.disabled = true;
+    button.textContent = decision === "approve" ? "Approving…" : "Rejecting…";
+  }
+  try {
+    await engagementApi("/api/approvals/customer-reply", "POST", {
+      approval_id: approvalId,
+      decision
+    });
+    showToast(decision === "approve"
+      ? "Reply draft approved. It has not been sent."
+      : "Reply draft rejected.");
+    await loadCustomerEngagement();
+    await loadOverview(currentPeriod, { keepPrevious: true });
+  } catch (error) {
+    showToast(error?.message || "The approval decision could not be saved.");
+    if (button) button.disabled = false;
+  }
+}
+
+function bindCustomerEngagement() {
+  document.getElementById("enquiryForm")?.addEventListener("submit", handleEnquirySubmit);
+  document.getElementById("draftReplyButton")?.addEventListener("click", handleDraftReply);
+  document.getElementById("approvalQueueContent")?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-approval-action]");
+    if (!button) return;
+    handleCustomerApprovalAction(button.dataset.approvalId, button.dataset.approvalAction, button);
+  });
+}
+
 function bindNavigation() {
   document.addEventListener("click", (event) => {
     const control = event.target.closest("[data-view-link]");
@@ -899,6 +1240,7 @@ async function initDashboard() {
   if (!hasSession) return;
 
   bindNavigation();
+  bindCustomerEngagement();
   navigateTo(window.location.hash.slice(1) || "overview", false);
 
   menuButton?.addEventListener("click", () => {
