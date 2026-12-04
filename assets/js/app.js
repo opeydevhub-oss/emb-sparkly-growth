@@ -1106,7 +1106,7 @@ function renderCustomerEngagement(payload) {
   setText("engagementPendingReplyCount", formatNumber(payload.counts?.pending_replies || 0) + " awaiting review");
   const aiStatus = document.getElementById("aiDraftAvailability");
   if (aiStatus) {
-    aiStatus.textContent = payload.aiAvailable ? "AI drafting ready" : "AI service unavailable";
+    aiStatus.textContent = payload.aiAvailable ? "AI Gateway connected" : "AI service unavailable";
     aiStatus.dataset.state = payload.aiAvailable ? "ready" : "unavailable";
   }
 }
