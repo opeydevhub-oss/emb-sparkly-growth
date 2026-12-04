@@ -24,7 +24,7 @@
       <div class="workspace-label">WORKSPACE</div>
       <nav class="main-nav">
         <a class="nav-link active" href="#overview" data-view-link="overview"><span class="nav-icon">⌂</span> Overview</a>
-        <a class="nav-link" href="#opportunities" data-view-link="opportunities"><span class="nav-icon">✦</span> Opportunities <span class="nav-count" id="opportunityCount">0</span></a>
+        <a class="nav-link" href="#opportunities" data-view-link="opportunities"><span class="nav-icon">◎</span> Lead discovery <span class="nav-count" id="opportunityCount">0</span></a>
         <a class="nav-link" href="#engagement" data-view-link="engagement"><span class="nav-icon">✉</span> Customer inbox <span class="nav-count" id="engagementCount">0</span></a>
         <a class="nav-link" href="#campaigns" data-view-link="campaigns"><span class="nav-icon">◫</span> Campaigns</a>
         <a class="nav-link" href="#website" data-view-link="website"><span class="nav-icon">◎</span> Website intelligence</a>
@@ -114,7 +114,7 @@
 
           <section class="bottom-grid">
             <article class="panel">
-              <div class="panel-heading"><div><h3>Priority opportunities</h3><p>Actions identified from business activity.</p></div><button class="text-link view-action" type="button" data-view-link="opportunities">View all →</button></div>
+              <div class="panel-heading"><div><h3>New public leads</h3><p>Buying-interest discussions found through public web search.</p></div><button class="text-link view-action" type="button" data-view-link="opportunities">Open lead queue →</button></div>
               <div class="empty-list" id="overviewOpportunityContent"><div class="empty-list-icon">✧</div><div><strong>Loading opportunities</strong><p>Checking your business workspace.</p></div></div>
             </article>
             <article class="panel">
@@ -126,8 +126,88 @@
         </section>
 
         <section class="workspace-view" id="opportunities" data-view="opportunities" hidden aria-labelledby="opportunitiesTitle">
-          <div class="view-heading"><div><div class="eyebrow">GROWTH WORKSPACE</div><h1 id="opportunitiesTitle">Opportunities</h1><p>Prioritised actions based on verified business activity.</p></div><span class="view-count" id="opportunitiesPageCount">0 open</span></div>
-          <article class="panel page-panel"><div class="panel-heading"><div><h3>Priority opportunities</h3><p>Review each item and decide what deserves attention.</p></div></div><div class="opportunity-list" id="opportunityContent"><div class="empty-list"><div class="empty-list-icon">✧</div><div><strong>Loading opportunities</strong><p>Connecting to your workspace.</p></div></div></div></article>
+          <div class="view-heading"><div><div class="eyebrow">PUBLIC WEB INTELLIGENCE</div><h1 id="opportunitiesTitle">Lead discovery</h1><p>Find public discussions where people are already asking what to buy or where to shop.</p></div><span class="view-count" id="opportunitiesPageCount">0 leads</span></div>
+
+          <article class="panel lead-search-panel">
+            <div class="panel-heading">
+              <div><h3>Find people showing buying interest</h3><p>Search publicly indexed Facebook, Instagram, Reddit and web pages. EMB SPARKLY's primary market is the United States.</p></div>
+              <span class="feature-state" id="leadProviderState">CHECKING SEARCH</span>
+            </div>
+            <form id="leadDiscoveryForm" class="lead-search-form">
+              <label>Market
+                <select name="country">
+                  <option value="US" selected>United States · Primary</option>
+                  <option value="ALL">Worldwide</option>
+                  <option value="CA">Canada</option>
+                  <option value="GB">United Kingdom</option>
+                  <option value="AU">Australia</option>
+                  <option value="NG">Nigeria</option>
+                </select>
+              </label>
+              <label>Product interest
+                <select name="category">
+                  <option value="all" selected>Clothing + food items</option>
+                  <option value="clothing">Clothing &amp; fashion</option>
+                  <option value="food">Food &amp; pantry items</option>
+                </select>
+              </label>
+              <label>Public source
+                <select name="platform">
+                  <option value="all" selected>All sources</option>
+                  <option value="facebook">Facebook</option>
+                  <option value="instagram">Instagram</option>
+                  <option value="reddit">Reddit</option>
+                </select>
+              </label>
+              <label>Post freshness
+                <select name="freshness">
+                  <option value="pw" selected>Past 7 days</option>
+                  <option value="pm">Past 30 days</option>
+                  <option value="py">Past year</option>
+                  <option value="pd">Past 24 hours</option>
+                </select>
+              </label>
+              <button class="button button-primary" id="discoverLeadsButton" type="submit">⌕ Search public web</button>
+            </form>
+            <p class="lead-search-message" id="leadSearchMessage" role="status" aria-live="polite">Checking public web search connection…</p>
+          </article>
+
+          <section class="lead-stats-grid" aria-label="Lead pipeline summary">
+            <article class="metric-card"><div class="metric-top"><span>Saved prospects</span><span class="metric-symbol green">◎</span></div><div class="metric-value" id="leadTotalStat">—</div><div class="metric-foot">Public sources saved</div></article>
+            <article class="metric-card"><div class="metric-top"><span>High intent</span><span class="metric-symbol gold">✦</span></div><div class="metric-value" id="leadHighIntentStat">—</div><div class="metric-foot">Strong buying language</div></article>
+            <article class="metric-card"><div class="metric-top"><span>Qualified</span><span class="metric-symbol green">✓</span></div><div class="metric-value" id="leadQualifiedStat">—</div><div class="metric-foot">Manually reviewed</div></article>
+            <article class="metric-card"><div class="metric-top"><span>Converted</span><span class="metric-symbol gold">$</span></div><div class="metric-value" id="leadConvertedStat">—</div><div class="metric-foot">Marked as converted</div></article>
+          </section>
+
+          <article class="panel page-panel leads-panel">
+            <div class="panel-heading">
+              <div><h3>Prospect queue</h3><p id="leadListSummary">Publicly indexed discussions will appear here after a search.</p></div>
+              <label class="lead-filter-label">Filter status
+                <select id="leadStatusFilter">
+                  <option value="all">All prospects</option>
+                  <option value="unverified">Unverified</option>
+                  <option value="qualified">Qualified</option>
+                  <option value="contacted">Contacted</option>
+                  <option value="responded">Responded</option>
+                  <option value="converted">Converted</option>
+                  <option value="not_relevant">Not relevant</option>
+                  <option value="dismissed">Dismissed</option>
+                </select>
+              </label>
+            </div>
+            <div class="lead-list" id="publicLeadList">
+              <div class="detail-empty"><strong>No prospects loaded</strong><p>Connect the public search provider, then run a discovery search.</p></div>
+            </div>
+          </article>
+
+          <article class="panel page-panel lead-strategy-panel">
+            <div class="panel-heading"><div><h3>Acquisition signals</h3><p>Use actual saved prospects to identify where demand is appearing.</p></div><span class="feature-state">LIVE PIPELINE DATA</span></div>
+            <div class="lead-strategy-grid">
+              <div><span>Leading source</span><strong id="leadTopSource">Waiting for data</strong></div>
+              <div><span>Leading category</span><strong id="leadTopCategory">Waiting for data</strong></div>
+              <div><span>Next step</span><strong id="leadNextStep">Run a public-web search</strong></div>
+            </div>
+          </article>
         </section>
 
 
@@ -282,6 +362,6 @@
       });
     })();
   </script>
-  <script type="module" src="./assets/js/app.js?v=20261204-jwt-expiry-refresh-1"></script>
+  <script type="module" src="./assets/js/app.js?v=20261204-public-lead-discovery-1"></script>
 </body>
 </html>
