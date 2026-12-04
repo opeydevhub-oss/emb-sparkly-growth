@@ -1,43 +1,53 @@
 # EMB SPARKLY Growth Intelligence
 
-A private, mobile-first business growth workspace for EMB SPARKLY. It will bring storefront activity, marketing performance, search visibility, customer trends, campaign planning, and AI-assisted recommendations into one place.
+A private, mobile-first growth workspace for EMB SPARKLY. The platform combines storefront activity, order performance, search visibility, social insights, customer enquiries, AI-assisted replies and approval-controlled workflows.
 
-## Current status
+## Current production status
 
-- [x] Neon project provisioned in AWS EU Central 1
-- [x] Initial PostgreSQL schema created and verified (19 application tables)
-- [x] Private GitHub repository created
-- [x] Responsive vanilla HTML/CSS/JavaScript dashboard shell
-- [x] Neon Managed Better Auth provisioned on the production branch
-- [x] Local development origin trusted by Neon Auth
-- [ ] Initial owner account creation and sign-in verification
-- [ ] Secure API / server functions
-- [ ] Meta and Google Search Console integrations
-- [ ] Storefront event collection (isolated and lightweight)
-- [ ] Gemini-powered insights with manual approval
+- [x] Neon PostgreSQL database and secure owner-authenticated API
+- [x] Responsive dashboard and production GitHub Pages deployment
+- [x] Meta connection for Facebook Page and Instagram insights (read-only)
+- [x] Google Search Console connection for the EMB SPARKLY website
+- [x] First-party storefront events for page views, product views, add-to-cart and checkout starts
+- [x] Historical order import and automatic future order/status synchronisation from Supabase
+- [x] Customer engagement inbox for manually recorded enquiries
+- [x] AI reply drafting through the branch's Neon AI Gateway, subject to model access and available credits
+- [x] Customer reply drafts enter the existing approval queue
+- [ ] Direct Instagram, Facebook Messenger and WhatsApp messaging permissions and sending
+- [ ] Automatic enquiry ingestion from social messaging channels
+- [ ] Prospect discovery and lead scoring
+- [ ] Campaign creation, attribution and performance reporting
+- [ ] Broader AI growth analysis and approved action workflows
 - [ ] PWA install and offline shell verification
-- [ ] Production deployment and custom domain
+- [ ] Custom dashboard domain
 
-The dashboard currently uses clearly labelled preview data. It is not yet connected to live orders, analytics, social accounts, or AI services.
+The dashboard uses connected production data for the integrations that are live. Modules marked as pending are not presented as completed capabilities. No sample business metrics are used as real figures.
+
+## Customer engagement boundaries
+
+Customer enquiries can currently be recorded manually in the private workspace. The AI can prepare a suggested reply and place it in the approval queue. Approving a draft records the owner's review only: it does **not** send a DM. Sending requires separately authorised messaging permissions and channel-specific integrations.
+
+The existing Meta integration is read-only. It imports Facebook and Instagram insights but does not have messaging, publishing or advertising permissions.
 
 ## Product principles
 
 1. **One business first:** the first release is for EMB SPARKLY and its owner, not a multi-tenant SaaS.
-2. **Human approval:** AI can analyse, recommend, and prepare drafts. External actions require explicit approval.
-3. **Protect the storefront:** tracking must be asynchronous, minimal, and must never block or alter checkout.
-4. **Keep secrets server-side:** database credentials, Meta tokens, Google credentials, and Gemini keys must never be placed in browser code or committed to Git.
-5. **Provider-neutral commerce:** no payment provider is assumed until EMB SPARKLY confirms one.
+2. **Human approval:** AI can analyse, recommend and prepare drafts. External actions require explicit approval and a separately authorised connection.
+3. **Protect the storefront:** tracking is asynchronous and minimal; it does not block checkout or capture form/payment details.
+4. **Keep secrets server-side:** database credentials, Meta tokens, Google credentials and AI Gateway tokens must never be placed in browser code or committed to Git.
+5. **Provider-neutral commerce:** store orders are read from the connected Supabase project and synchronised to the Growth database without copying customer contact fields.
 6. **Mobile-first PWA:** the workspace should work well on phones and be installable.
-7. **Auditable operations:** sync jobs, approved actions, failures, and important changes should be logged.
+7. **Auditable operations:** syncs, approvals, failures and important changes should be logged.
 
 ## Technology direction
 
-- Frontend: vanilla HTML, CSS, and JavaScript.
+- Frontend: vanilla HTML, CSS and JavaScript with Vite.
 - Database: Neon PostgreSQL.
-- Backend: authenticated server-side endpoints / Neon Functions, selected and enabled during the backend phase.
-- AI: Gemini through a server-side integration.
-- Integrations: Meta platform APIs, Google Search Console, and available storefront/order data.
-- Hosting: to be selected before deployment. Neon is the data/backend platform, not the static frontend host.
+- Store backend: existing Supabase order database, synchronised to Neon through an authenticated server-side endpoint.
+- Backend: authenticated Neon Function.
+- AI: Neon AI Gateway, with runtime model availability checks.
+- Integrations: read-only Meta insights, Google Search Console, storefront events and store orders.
+- Hosting: GitHub Pages for the dashboard and Neon Functions for the API.
 - Domain target: `growth.embsparkly.com`.
 
 ## Run locally
@@ -54,12 +64,10 @@ The dashboard currently uses clearly labelled preview data. It is not yet connec
 
 5. Open `http://localhost:5173`.
 
-The Vite development server bundles the Neon Auth browser SDK. Do not open `index.html` directly with `file://`.
-
-The dashboard currently displays preview placeholders. It requires a verified Neon Auth account to enter. The initial owner sign-up is temporarily enabled for local setup; disable new sign-ups after the owner account has been created and before public deployment.
+The dashboard requires a verified Neon Auth owner session. The API checks the owner role server-side before returning business and customer-enquiry data.
 
 ## Security
 
-Never commit `.env`, database connection strings, OAuth tokens, API keys, customer information, or production exports. Use environment variables and server-side secret storage for all credentials.
+Never commit `.env`, database connection strings, OAuth tokens, API keys, customer information or production exports. Use environment variables and server-side secret storage for all credentials. The Growth database stores only the order/product summary needed for analytics, not customer contact fields.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the initial system boundaries and delivery sequence.
