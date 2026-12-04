@@ -1034,6 +1034,345 @@ async function handleMetaInsightsSync(request) {
   }
 }
 
+
+async function getEngagementOwner(request) {
+  const userId = await authenticate(request);
+  if (!userId) return { error: json(request, { error: "Unauthorized" }, 401) };
+  if (!(await requireOwner(userId))) {
+    return { error: json(request, { error: "Forbidden" }, 403) };
+  }
+  return { userId };
+}
+
+function safeEngagementText(value, maxLength = 500) {
+  if (typeof value !== "string") return null;
+  const cleaned = value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").trim();
+  return cleaned ? cleaned.slice(0, maxLength) : null;
+}
+
+async function handleCustomerEngagementList(request) {
+  const auth = await getEngagementOwner(request);
+  if (auth.error) return auth.error;
+
+  try {
+    const [conversations, approvals, counts] = await Promise.all([
+      pool.query(
+        "SELECT c.id, c.channel, c.contact_name, c.contact_handle, c.subject, c.status, c.priority, c.last_message_at, c.created_at, " +
+        "COALESCE((SELECT json_agg(message_row ORDER BY message_row.created_at ASC) FROM (" +
+        "  SELECT m.id, m.direction, m.body, m.status, m.model_name, m.approval_request_id, m.created_at " +
+        "  FROM customer_messages m WHERE m.conversation_id = c.id " +
+        "  ORDER BY m.created_at DESC LIMIT 20" +
+        ") AS message_row), '[]'::json) AS messages " +
+        "FROM customer_conversations c " +
+        "ORDER BY c.last_message_at DESC NULLS LAST, c.created_at DESC LIMIT 100"
+      ),
+      pool.query(
+        "SELECT ar.id, ar.title, ar.description, ar.proposed_payload, ar.created_at, " +
+        "m.id AS message_id, c.id AS conversation_id, c.channel, c.contact_name, c.contact_handle " +
+        "FROM approval_requests ar " +
+        "JOIN customer_messages m ON m.approval_request_id = ar.id " +
+        "JOIN customer_conversations c ON c.id = m.conversation_id " +
+        "WHERE ar.action_type = 'customer_reply' AND ar.status = 'pending' " +
+        "ORDER BY ar.created_at DESC LIMIT 50"
+      ),
+      pool.query(
+        "SELECT count(*)::int AS total, " +
+        "count(*) FILTER (WHERE status = 'new')::int AS new_count, " +
+        "(SELECT count(*)::int FROM approval_requests WHERE action_type = 'customer_reply' AND status = 'pending') AS pending_replies " +
+        "FROM customer_conversations WHERE status <> 'closed'"
+      )
+    ]);
+
+    return json(request, {
+      ok: true,
+      conversations: conversations.rows,
+      approvals: approvals.rows,
+      counts: counts.rows[0] || { total: 0, new_count: 0, pending_replies: 0 },
+      aiAvailable: Boolean(process.env.NEON_AI_GATEWAY_BASE_URL && process.env.NEON_AI_GATEWAY_TOKEN),
+      messagingMode: "approval_only"
+    });
+  } catch (error) {
+    console.error("Customer engagement load failed", { code: error?.code || "UNKNOWN" });
+    return json(request, { error: "Customer engagement data could not be loaded" }, 500);
+  }
+}
+
+async function handleCustomerConversationCreate(request) {
+  const auth = await getEngagementOwner(request);
+  if (auth.error) return auth.error;
+
+  let body;
+  try {
+    const raw = await request.text();
+    if (raw.length > 12000) return json(request, { error: "Enquiry is too large" }, 413);
+    body = JSON.parse(raw);
+  } catch {
+    return json(request, { error: "Invalid enquiry payload" }, 400);
+  }
+
+  const allowedChannels = new Set(["instagram", "facebook", "whatsapp", "website", "email", "other"]);
+  const channel = safeEngagementText(body?.channel, 20)?.toLowerCase();
+  const contactName = safeEngagementText(body?.contact_name, 100);
+  const contactHandle = safeEngagementText(body?.contact_handle, 160);
+  const subject = safeEngagementText(body?.subject, 180);
+  const message = safeEngagementText(body?.message, 4000);
+
+  if (!allowedChannels.has(channel)) return json(request, { error: "Choose a supported enquiry channel" }, 400);
+  if (!message) return json(request, { error: "Enter the customer's enquiry first" }, 400);
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const inserted = await client.query(
+      "INSERT INTO customer_conversations (channel, contact_name, contact_handle, subject, status, last_message_at) " +
+      "VALUES ($1, $2, $3, $4, 'new', now()) RETURNING id",
+      [channel, contactName, contactHandle, subject]
+    );
+    const conversationId = inserted.rows[0].id;
+    await client.query(
+      "INSERT INTO customer_messages (conversation_id, direction, body, status) VALUES ($1, 'inbound', $2, 'received')",
+      [conversationId, message]
+    );
+    await client.query("COMMIT");
+    return json(request, { ok: true, conversationId }, 201);
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    console.error("Customer enquiry create failed", { code: error?.code || "UNKNOWN" });
+    return json(request, { error: "The enquiry could not be saved" }, 500);
+  } finally {
+    client.release();
+  }
+}
+
+function aiGatewayError(request, status, payload) {
+  const reason = payload?.error?.unavailable_reason || payload?.unavailable_reason || "";
+  if (status === 403 && reason === "paid_plan_required") {
+    return json(request, {
+      error: "AI Gateway credits are not enabled for this Neon account yet.",
+      code: "AI_GATEWAY_CREDITS_REQUIRED"
+    }, 402);
+  }
+  if (status === 401 || status === 403) {
+    return json(request, { error: "The AI Gateway is not authorised for this branch.", code: "AI_GATEWAY_UNAUTHORISED" }, 503);
+  }
+  return json(request, { error: "The AI reply service is temporarily unavailable.", code: "AI_GATEWAY_UNAVAILABLE" }, 502);
+}
+
+async function handleCustomerReplyDraft(request) {
+  const auth = await getEngagementOwner(request);
+  if (auth.error) return auth.error;
+
+  const gatewayBase = String(process.env.NEON_AI_GATEWAY_BASE_URL || "").replace(/\/+$/, "");
+  const gatewayToken = process.env.NEON_AI_GATEWAY_TOKEN || "";
+  if (!gatewayBase || !gatewayToken) {
+    return json(request, { error: "The AI Gateway is not available on this branch.", code: "AI_GATEWAY_NOT_CONFIGURED" }, 503);
+  }
+
+  let body;
+  try {
+    const raw = await request.text();
+    if (raw.length > 2000) return json(request, { error: "Request is too large" }, 413);
+    body = JSON.parse(raw);
+  } catch {
+    return json(request, { error: "Invalid draft request" }, 400);
+  }
+
+  const conversationId = safeEngagementText(body?.conversation_id, 50);
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(conversationId || "")) {
+    return json(request, { error: "A valid conversation is required" }, 400);
+  }
+
+  try {
+    const conversationResult = await pool.query(
+      "SELECT id, channel, contact_name, contact_handle, subject, status FROM customer_conversations WHERE id = $1 LIMIT 1",
+      [conversationId]
+    );
+    const conversation = conversationResult.rows[0];
+    if (!conversation) return json(request, { error: "Conversation not found" }, 404);
+
+    const historyResult = await pool.query(
+      "SELECT direction, body FROM (" +
+      "  SELECT direction, body, created_at FROM customer_messages WHERE conversation_id = $1 " +
+      "  ORDER BY created_at DESC LIMIT 12" +
+      ") AS recent ORDER BY created_at ASC",
+      [conversationId]
+    );
+    if (!historyResult.rows.length) return json(request, { error: "This conversation has no messages to reply to" }, 400);
+
+    let catalogueResponse;
+    try {
+      catalogueResponse = await fetch(gatewayBase + "/v1/models", {
+        headers: { Authorization: "Bearer " + gatewayToken, Accept: "application/json" },
+        redirect: "error"
+      });
+    } catch {
+      return json(request, { error: "The AI model catalogue could not be reached.", code: "AI_GATEWAY_UNAVAILABLE" }, 502);
+    }
+    const catalogue = await catalogueResponse.json().catch(() => ({}));
+    if (!catalogueResponse.ok) return aiGatewayError(request, catalogueResponse.status, catalogue);
+
+    const enabledModels = (Array.isArray(catalogue.data) ? catalogue.data : [])
+      .filter((model) => model?.enabled === true &&
+        (model?.architecture?.output_modalities || []).includes("text"));
+    const preferredModels = ["gemini-3-flash", "gpt-5-mini", "claude-haiku-4-5"];
+    const model = preferredModels.find((id) => enabledModels.some((item) => item.id === id)) ||
+      enabledModels[0]?.id;
+    if (!model) {
+      return json(request, {
+        error: "No text-generation model is currently enabled for this AI Gateway.",
+        code: "AI_MODEL_UNAVAILABLE"
+      }, 503);
+    }
+
+    const brandContext = [
+      "Business: EMB SPARKLY, an online clothing and food-items store.",
+      "The business serves customers in the United States. Do not assume every enquiry is from the United States.",
+      "The business is associated with Hillside, New Jersey.",
+      "Never invent product availability, prices, discounts, payment methods, delivery fees, dispatch dates or order statuses.",
+      "Use only details stated in the conversation. If important information is missing, ask a concise question or say the team will confirm it."
+    ].join("\n");
+    const transcript = historyResult.rows.map((item) =>
+      (item.direction === "inbound" ? "CUSTOMER: " : "EMB SPARKLY: ") + item.body
+    ).join("\n");
+
+    const completionResponse = await fetch(gatewayBase + "/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + gatewayToken,
+        "Content-Type": "application/json",
+        Accept: "application/json"
+      },
+      body: JSON.stringify({
+        model,
+        messages: [
+          {
+            role: "system",
+            content: "You draft replies for EMB SPARKLY customer enquiries. Be warm, clear, natural and concise. Keep the reply under 90 words. Reply in the customer's language. Do not claim that a message has been sent, an order has been changed, or a transaction has been completed. Never ask for card details, passwords or one-time codes. Do not invent any business facts. If the customer's request needs an unknown fact, ask one useful follow-up question or say the team will verify it. Return only the message text, with no quotation marks or explanation.\n\n" + brandContext
+          },
+          {
+            role: "user",
+            content: "Channel: " + conversation.channel + "\nSubject: " + (conversation.subject || "General enquiry") +
+              "\nConversation:\n" + transcript + "\n\nWrite the next customer-facing reply."
+          }
+        ],
+        temperature: 0.45,
+        max_tokens: 220
+      }),
+      redirect: "error"
+    });
+    const completion = await completionResponse.json().catch(() => ({}));
+    if (!completionResponse.ok) return aiGatewayError(request, completionResponse.status, completion);
+
+    const draftText = safeEngagementText(completion?.choices?.[0]?.message?.content, 2000);
+    if (!draftText) return json(request, { error: "The AI service returned an empty reply. Please try again." }, 502);
+
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const titleSuffix = conversation.contact_name || conversation.contact_handle || conversation.channel;
+      const approval = await client.query(
+        "INSERT INTO approval_requests (action_type, title, description, proposed_payload, status, requested_by) " +
+        "VALUES ('customer_reply', $1, $2, $3::jsonb, 'pending', $4) RETURNING id",
+        [
+          "Review customer reply · " + titleSuffix,
+          "AI-prepared " + conversation.channel + " reply. Review before any message is sent.",
+          JSON.stringify({
+            conversation_id: conversationId,
+            channel: conversation.channel,
+            recipient_handle: conversation.contact_handle,
+            reply: draftText,
+            execution_mode: "manual_only"
+          }),
+          auth.userId
+        ]
+      );
+      const approvalId = approval.rows[0].id;
+      const saved = await client.query(
+        "INSERT INTO customer_messages (conversation_id, direction, body, status, model_name, approval_request_id) " +
+        "VALUES ($1, 'outbound', $2, 'pending_approval', $3, $4) RETURNING id, body, status, model_name, created_at, approval_request_id",
+        [conversationId, draftText, model, approvalId]
+      );
+      await client.query(
+        "UPDATE customer_conversations SET status = 'drafted', last_message_at = now(), updated_at = now() WHERE id = $1",
+        [conversationId]
+      );
+      await client.query("COMMIT");
+      return json(request, {
+        ok: true,
+        message: saved.rows[0],
+        approval: { id: approvalId, status: "pending" },
+        model
+      }, 201);
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => {});
+      console.error("Customer reply draft save failed", { code: error?.code || "UNKNOWN" });
+      return json(request, { error: "The AI reply was generated but could not be saved for approval." }, 500);
+    } finally {
+      client.release();
+    }
+  } catch (error) {
+    console.error("Customer reply draft failed", {
+      code: error?.code || "UNKNOWN",
+      name: error?.name || "UnknownError"
+    });
+    return json(request, { error: "An AI reply could not be prepared. Please try again." }, 502);
+  }
+}
+
+async function handleCustomerReplyApproval(request) {
+  const auth = await getEngagementOwner(request);
+  if (auth.error) return auth.error;
+
+  let body;
+  try {
+    const raw = await request.text();
+    if (raw.length > 2000) return json(request, { error: "Request is too large" }, 413);
+    body = JSON.parse(raw);
+  } catch {
+    return json(request, { error: "Invalid approval request" }, 400);
+  }
+
+  const approvalId = safeEngagementText(body?.approval_id, 50);
+  const decision = safeEngagementText(body?.decision, 12)?.toLowerCase();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(approvalId || "")) {
+    return json(request, { error: "A valid approval request is required" }, 400);
+  }
+  if (!["approve","reject"].includes(decision)) {
+    return json(request, { error: "Choose approve or reject" }, 400);
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const updated = await client.query(
+      "UPDATE approval_requests SET status = $1, reviewed_by = $2, reviewed_at = now() " +
+      "WHERE id = $3 AND action_type = 'customer_reply' AND status = 'pending' RETURNING id",
+      [decision === "approve" ? "approved" : "rejected", auth.userId, approvalId]
+    );
+    if (!updated.rowCount) {
+      await client.query("ROLLBACK");
+      return json(request, { error: "This reply is no longer pending approval" }, 409);
+    }
+    await client.query(
+      "UPDATE customer_messages SET status = $1 WHERE approval_request_id = $2",
+      [decision === "approve" ? "approved" : "rejected", approvalId]
+    );
+    await client.query("COMMIT");
+    return json(request, {
+      ok: true,
+      approvalId,
+      status: decision === "approve" ? "approved" : "rejected",
+      note: "Approval records review only. Sending still requires a separately authorised messaging connection."
+    });
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    console.error("Customer reply approval failed", { code: error?.code || "UNKNOWN" });
+    return json(request, { error: "The approval decision could not be saved" }, 500);
+  } finally {
+    client.release();
+  }
+}
+
 const STOREFRONT_ORIGINS = new Set([
   "https://embsparkly.com",
   "https://www.embsparkly.com"
@@ -1261,6 +1600,22 @@ export default {
 
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: corsHeaders(request) });
+    }
+
+    if (url.pathname === "/api/customer-engagement" && request.method === "GET") {
+      return handleCustomerEngagementList(request);
+    }
+
+    if (url.pathname === "/api/customer-engagement/conversations" && request.method === "POST") {
+      return handleCustomerConversationCreate(request);
+    }
+
+    if (url.pathname === "/api/customer-engagement/drafts" && request.method === "POST") {
+      return handleCustomerReplyDraft(request);
+    }
+
+    if (url.pathname === "/api/approvals/customer-reply" && request.method === "POST") {
+      return handleCustomerReplyApproval(request);
     }
 
     if (request.method === "POST" && url.pathname === "/api/integrations/supabase/orders") {
