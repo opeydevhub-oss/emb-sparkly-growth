@@ -5,6 +5,7 @@ const menuButton = document.getElementById("menuButton");
 const toast = document.getElementById("toast");
 const apiUrl = (import.meta.env.VITE_GROWTH_API_URL || "").replace(/\/+$/, "");
 let toastTimer;
+let sessionJwt = null;
 let currentOverview = null;
 let currentPeriod = 30;
 let overviewRequest = 0;
@@ -464,15 +465,26 @@ function renderOverview(payload) {
   setDataState("live", `Live database connected. Figures cover the last ${payload.periodDays} days. No sample figures are being used.`, "LIVE DATA");
 }
 
+function isJwt(value) {
+  return typeof value === "string" && value.split(".").length === 3;
+}
+
 async function getSessionToken(maxAttempts = 4) {
+  // requireSession() already fetched the active session. Reuse its JWT instead
+  // of immediately making a second Auth request during dashboard startup.
+  if (isJwt(sessionJwt)) return sessionJwt;
+
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     try {
       const token = await withTimeout(
         getJWTToken(),
-        2000,
+        2500,
         "Your secure sign-in session did not respond in time."
       );
-      if (typeof token === "string" && token.split(".").length === 3) return token;
+      if (isJwt(token)) {
+        sessionJwt = token;
+        return token;
+      }
     } catch (error) {
       console.info("Waiting for the signed API session:", error?.message || "token not ready");
     }
@@ -547,6 +559,11 @@ async function requireSession() {
     window.location.replace("./login.html");
     return false;
   }
+
+  // Neon Auth includes the short-lived API JWT on the session object.
+  // Keep it in memory for the first data request; never persist or display it.
+  const accessToken = data.session.access_token;
+  sessionJwt = isJwt(accessToken) ? accessToken : null;
 
   const userName = data.session.user?.name || data.session.user?.email || "Account";
   const accountName = document.querySelector(".profile-row strong");
