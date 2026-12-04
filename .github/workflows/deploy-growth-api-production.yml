@@ -91,6 +91,28 @@ jobs:
           console.log("API CORS preflight:", preflight.status, preflight.headers.get("access-control-allow-origin"));
           if (preflight.status !== 204 || preflight.headers.get("access-control-allow-origin") !== origin) process.exit(1);
 
+          const storefrontPreflight = await fetch(base + "/api/storefront/events", {
+            method: "OPTIONS",
+            headers: {
+              Origin: "https://embsparkly.com",
+              "Access-Control-Request-Method": "POST",
+              "Access-Control-Request-Headers": "content-type"
+            }
+          });
+          console.log("Storefront event CORS preflight:", storefrontPreflight.status, storefrontPreflight.headers.get("access-control-allow-origin"));
+          if (storefrontPreflight.status !== 204 || storefrontPreflight.headers.get("access-control-allow-origin") !== "https://embsparkly.com") process.exit(1);
+
+          const storefrontInvalidPayload = await fetch(base + "/api/storefront/events", {
+            method: "POST",
+            headers: {
+              Origin: "https://embsparkly.com",
+              "Content-Type": "application/json"
+            },
+            body: "{}"
+          });
+          console.log("Storefront event validation:", storefrontInvalidPayload.status);
+          if (storefrontInvalidPayload.status !== 400) process.exit(1);
+
           const protectedRoute = await fetch(base + "/api/overview?days=30", {
             headers: { Origin: origin }
           });
