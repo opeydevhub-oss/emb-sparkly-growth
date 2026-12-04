@@ -1,3 +1,4 @@
+import { createHash, randomBytes, createCipheriv, createDecipheriv, timingSafeEqual } from "node:crypto";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import pg from "pg";
 import { attachDatabasePool } from "@neon/functions";
@@ -5,17 +6,41 @@ import { attachDatabasePool } from "@neon/functions";
 const { Pool } = pg;
 const requiredEnv = ["DATABASE_URL", "NEON_AUTH_JWKS_URL", "NEON_AUTH_BASE_URL"];
 for (const key of requiredEnv) {
-  if (!process.env[key]) throw new Error(`Missing required environment variable: ${key}`);
+  if (!process.env[key]) throw new Error("Missing required environment variable: " + key);
 }
 
+const META_APP_ID = process.env.META_APP_ID || "1154581374193244";
+const META_GRAPH_VERSION = "v27.0";
+const META_LOGIN_CONFIG_ID = process.env.META_LOGIN_CONFIG_ID || "1479273090845960";
+const META_REDIRECT_URI =
+  process.env.META_OAUTH_REDIRECT_URI ||
+  "https://br-aged-recipe-bhlh0dw4-growthapi.compute.c-10.eu-central-1.aws.neon.tech/meta/oauth/callback";
+const META_DASHBOARD_URL =
+  process.env.META_DASHBOARD_URL ||
+  "https://opeydevhub-oss.github.io/emb-sparkly-growth/";
+const META_SCOPES = [
+  "pages_show_list",
+  "pages_read_engagement",
+  "read_insights",
+  "instagram_basic",
+  "instagram_manage_insights"
+];
+const GOOGLE_OAUTH_REDIRECT_URI =
+  process.env.GOOGLE_OAUTH_REDIRECT_URI ||
+  "https://br-aged-recipe-bhlh0dw4-growthapi.compute.c-10.eu-central-1.aws.neon.tech/google/oauth/callback";
+const GOOGLE_SEARCH_CONSOLE_SCOPE = "https://www.googleapis.com/auth/webmasters.readonly";
+const GOOGLE_TARGET_SITE_URL =
+  process.env.GOOGLE_SEARCH_CONSOLE_SITE_URL || "https://embsparkly.com/";
 const jwks = createRemoteJWKSet(new URL(process.env.NEON_AUTH_JWKS_URL));
 const issuer = new URL(process.env.NEON_AUTH_BASE_URL).origin;
-const allowedOrigins = new Set(
-  (process.env.APP_ORIGINS || "https://opeydevhub-oss.github.io")
+const allowedOrigins = new Set([
+  ...(process.env.APP_ORIGINS || "https://opeydevhub-oss.github.io")
     .split(",")
     .map((origin) => origin.trim())
-    .filter(Boolean)
-);
+    .filter(Boolean),
+  "https://embsparkly.com",
+  "https://www.embsparkly.com"
+]);
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   max: 3,
@@ -32,7 +57,7 @@ function corsHeaders(request) {
   const origin = request.headers.get("origin");
   if (origin && allowedOrigins.has(origin)) {
     headers["Access-Control-Allow-Origin"] = origin;
-    headers["Access-Control-Allow-Methods"] = "GET, OPTIONS";
+    headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS";
     headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type";
     headers["Access-Control-Max-Age"] = "600";
   }
@@ -72,6 +97,1498 @@ async function requireOwner(userId) {
   return result.rowCount === 1;
 }
 
+function hasMetaSecrets() {
+  return Boolean(
+    META_APP_ID &&
+    process.env.META_APP_SECRET &&
+    /^[a-fA-F0-9]{64}$/.test(process.env.META_TOKEN_ENCRYPTION_KEY || "")
+  );
+}
+
+function hasGoogleSecrets() {
+  return Boolean(
+    process.env.GOOGLE_OAUTH_CLIENT_ID &&
+    process.env.GOOGLE_OAUTH_CLIENT_SECRET &&
+    /^[a-fA-F0-9]{64}$/.test(process.env.META_TOKEN_ENCRYPTION_KEY || "")
+  );
+}
+
+function googleRedirect(status) {
+  const destination = new URL(META_DASHBOARD_URL);
+  destination.searchParams.set("google_connection", status);
+  return Response.redirect(destination.toString(), 302);
+}
+
+async function fetchGoogleJson(url, options = {}) {
+  const response = await fetch(url, {
+    ...options,
+    headers: {
+      Accept: "application/json",
+      ...(options.headers || {})
+    },
+    redirect: "error"
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || payload.error) {
+    const error = new Error(
+      payload.error?.message || payload.error_description || "GOOGLE_API_REQUEST_FAILED"
+    );
+    error.googleStatus = response.status;
+    error.googleCode = payload.error?.status || payload.error || null;
+    throw error;
+  }
+  return payload;
+}
+
+function googlePropertyHost(siteUrl) {
+  if (String(siteUrl).startsWith("sc-domain:")) {
+    return String(siteUrl).slice("sc-domain:".length).toLowerCase().replace(/^www\\./, "");
+  }
+  try {
+    return new URL(siteUrl).hostname.toLowerCase().replace(/^www\\./, "");
+  } catch {
+    return "";
+  }
+}
+
+function googleDateInPacific(date) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Los_Angeles",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return values.year + "-" + values.month + "-" + values.day;
+}
+
+async function getGoogleAccessToken(account) {
+  const currentToken = decryptMetaToken(account.token_ciphertext);
+  const expiry = account.token_expires_at ? new Date(account.token_expires_at).getTime() : 0;
+  if (expiry > Date.now() + 60_000) return currentToken;
+
+  if (!hasGoogleSecrets() || !account.refresh_token_ciphertext) {
+    throw new Error("GOOGLE_REFRESH_TOKEN_UNAVAILABLE");
+  }
+
+  const refreshToken = decryptMetaToken(account.refresh_token_ciphertext);
+  const form = new URLSearchParams({
+    client_id: process.env.GOOGLE_OAUTH_CLIENT_ID,
+    client_secret: process.env.GOOGLE_OAUTH_CLIENT_SECRET,
+    refresh_token: refreshToken,
+    grant_type: "refresh_token"
+  });
+  const token = await fetchGoogleJson("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: form.toString()
+  });
+  if (!token.access_token) throw new Error("GOOGLE_REFRESH_TOKEN_FAILED");
+
+  const expiresAt = Number(token.expires_in) > 0
+    ? new Date(Date.now() + Number(token.expires_in) * 1000).toISOString()
+    : null;
+  await pool.query(
+    "UPDATE connected_accounts SET token_ciphertext = $1, token_expires_at = $2, updated_at = now() WHERE id = $3",
+    [encryptMetaToken(token.access_token), expiresAt, account.id]
+  );
+  return token.access_token;
+}
+
+function encryptMetaToken(token) {
+  const key = Buffer.from(process.env.META_TOKEN_ENCRYPTION_KEY || "", "hex");
+  if (key.length !== 32) throw new Error("META_ENCRYPTION_NOT_CONFIGURED");
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  const encrypted = Buffer.concat([cipher.update(token, "utf8"), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return [
+    "v1",
+    iv.toString("base64url"),
+    tag.toString("base64url"),
+    encrypted.toString("base64url")
+  ].join(".");
+}
+
+function decryptMetaToken(ciphertext) {
+  const parts = String(ciphertext || "").split(".");
+  if (parts.length !== 4 || parts[0] !== "v1") {
+    throw new Error("META_TOKEN_CIPHERTEXT_INVALID");
+  }
+  const key = Buffer.from(process.env.META_TOKEN_ENCRYPTION_KEY || "", "hex");
+  if (key.length !== 32) throw new Error("META_ENCRYPTION_NOT_CONFIGURED");
+  const iv = Buffer.from(parts[1], "base64url");
+  const tag = Buffer.from(parts[2], "base64url");
+  const encrypted = Buffer.from(parts[3], "base64url");
+  const decipher = createDecipheriv("aes-256-gcm", key, iv);
+  decipher.setAuthTag(tag);
+  return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString("utf8");
+}
+
+function normalizeAssetName(value) {
+  return String(value || "").trim().toLowerCase().replace(/^@/, "");
+}
+
+function metaRedirect(status) {
+  const destination = new URL(META_DASHBOARD_URL);
+  destination.searchParams.set("meta_connection", status);
+  return Response.redirect(destination.toString(), 302);
+}
+
+async function fetchMetaJson(url) {
+  const response = await fetch(url, {
+    headers: { Accept: "application/json" },
+    redirect: "error"
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || payload.error) {
+    const error = new Error("META_API_REQUEST_FAILED");
+    error.metaCode = payload.error?.code || response.status;
+    error.metaSubcode = payload.error?.error_subcode || null;
+    error.metaType = payload.error?.type || null;
+    error.metaMessage = payload.error?.message || null;
+    error.metaUserTitle = payload.error?.error_user_title || null;
+    error.metaUserMessage = payload.error?.error_user_msg || null;
+    throw error;
+  }
+  return payload;
+}
+
+async function graphGet(path, params = {}) {
+  const url = new URL("https://graph.facebook.com/" + META_GRAPH_VERSION + "/" + path);
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null) {
+      url.searchParams.set(key, String(value));
+    }
+  }
+  return fetchMetaJson(url);
+}
+
+async function exchangeMetaAuthorizationCode(code) {
+  const exchangeUrl = new URL("https://graph.facebook.com/" + META_GRAPH_VERSION + "/oauth/access_token");
+  exchangeUrl.searchParams.set("client_id", META_APP_ID);
+  exchangeUrl.searchParams.set("client_secret", process.env.META_APP_SECRET);
+  exchangeUrl.searchParams.set("redirect_uri", META_REDIRECT_URI);
+  exchangeUrl.searchParams.set("code", code);
+
+  const token = await fetchMetaJson(exchangeUrl);
+  if (!token.access_token) throw new Error("META_CODE_EXCHANGE_EMPTY_TOKEN");
+  return token;
+}
+
+async function listManagedPages(businessIntegrationToken) {
+  const pages = [];
+  let nextUrl = null;
+
+  do {
+    const payload = nextUrl
+      ? await fetchMetaJson(nextUrl)
+      : await graphGet("me/accounts", {
+          fields: "id,name,access_token",
+          limit: 100,
+          access_token: businessIntegrationToken
+        });
+
+    for (const page of payload.data || []) pages.push(page);
+
+    if (pages.length >= 500 || !payload.paging?.next) {
+      nextUrl = null;
+    } else {
+      const candidate = new URL(payload.paging.next);
+      nextUrl = candidate.hostname === "graph.facebook.com" ? candidate : null;
+    }
+  } while (nextUrl);
+
+  return pages;
+}
+
+async function listAssignedInstagramAccounts(businessIntegrationToken) {
+  const accounts = [];
+  let nextUrl = null;
+
+  do {
+    const payload = nextUrl
+      ? await fetchMetaJson(nextUrl)
+      : await graphGet("me/assigned_instagram_accounts", {
+          fields: "id,username",
+          limit: 100,
+          access_token: businessIntegrationToken
+        });
+
+    for (const account of payload.data || []) accounts.push(account);
+
+    if (accounts.length >= 500 || !payload.paging?.next) {
+      nextUrl = null;
+    } else {
+      const candidate = new URL(payload.paging.next);
+      nextUrl = candidate.hostname === "graph.facebook.com" ? candidate : null;
+    }
+  } while (nextUrl);
+
+  return accounts;
+}
+
+async function getPageTokenExpiry(pageToken) {
+  try {
+    const appAccessToken = META_APP_ID + "|" + process.env.META_APP_SECRET;
+    const payload = await graphGet("debug_token", {
+      input_token: pageToken,
+      access_token: appAccessToken
+    });
+    const expiry = Number(payload.data?.expires_at || 0);
+    return expiry > 0 ? new Date(expiry * 1000).toISOString() : null;
+  } catch {
+    return null;
+  }
+}
+
+async function handleMetaOAuthStart(request) {
+  const userId = await authenticate(request);
+  if (!userId) return json(request, { error: "Unauthorized" }, 401);
+
+  try {
+    const isOwner = await requireOwner(userId);
+    if (!isOwner) return json(request, { error: "Forbidden" }, 403);
+    if (!hasMetaSecrets()) {
+      return json(request, {
+        error: "Meta connection setup is incomplete. The app secret and token encryption key must be configured on the server."
+      }, 503);
+    }
+
+    const state = randomBytes(32).toString("base64url");
+    const stateHash = createHash("sha256").update(state).digest("hex");
+    await pool.query(
+      "DELETE FROM meta_oauth_states WHERE expires_at < now() OR consumed_at < now() - interval '1 day'"
+    );
+    await pool.query(
+      "INSERT INTO meta_oauth_states (state_hash, owner_id, expires_at) VALUES ($1, $2, now() + interval '10 minutes')",
+      [stateHash, userId]
+    );
+
+    const authorizeUrl = new URL("https://www.facebook.com/" + META_GRAPH_VERSION + "/dialog/oauth");
+    authorizeUrl.searchParams.set("client_id", META_APP_ID);
+    authorizeUrl.searchParams.set("redirect_uri", META_REDIRECT_URI);
+    authorizeUrl.searchParams.set("config_id", META_LOGIN_CONFIG_ID);
+    authorizeUrl.searchParams.set("response_type", "code");
+    authorizeUrl.searchParams.set("override_default_response_type", "true");
+    authorizeUrl.searchParams.set("state", state);
+
+    return json(request, { authorizeUrl: authorizeUrl.toString() });
+  } catch (error) {
+    console.error("Meta OAuth start failed", { code: error?.code || "UNKNOWN" });
+    return json(request, { error: "Could not start the Meta connection. Please try again." }, 500);
+  }
+}
+
+async function handleMetaOAuthCallback(request, url) {
+  if (url.searchParams.has("error")) {
+    return metaRedirect(
+      url.searchParams.get("error") === "access_denied" ? "cancelled" : "failed"
+    );
+  }
+
+  const code = url.searchParams.get("code");
+  const state = url.searchParams.get("state");
+  if (!code || !state || !hasMetaSecrets()) return metaRedirect("setup_required");
+
+  try {
+    const stateHash = createHash("sha256").update(state).digest("hex");
+    const consumed = await pool.query(
+      "UPDATE meta_oauth_states SET consumed_at = now() WHERE state_hash = $1 AND consumed_at IS NULL AND expires_at > now() RETURNING owner_id",
+      [stateHash]
+    );
+    const ownerId = consumed.rows[0]?.owner_id;
+    if (!ownerId || !(await requireOwner(ownerId))) return metaRedirect("invalid_state");
+
+    const businessToken = await exchangeMetaAuthorizationCode(code);
+
+    const metaBusinessIdentity = await graphGet("me", {
+      fields: "id,client_business_id",
+      access_token: businessToken.access_token
+    });
+    const [pages, instagramAccounts] = await Promise.all([
+      listManagedPages(businessToken.access_token),
+      listAssignedInstagramAccounts(businessToken.access_token)
+    ]);
+
+    const targetPageName = normalizeAssetName(process.env.META_TARGET_PAGE_NAME || "Emb_sparkly");
+    const targetInstagramName = normalizeAssetName(process.env.META_TARGET_IG_USERNAME || "emb_sparkly");
+    const page = pages.find((item) =>
+      normalizeAssetName(item.name) === targetPageName
+    );
+    const instagram = instagramAccounts.find((item) =>
+      normalizeAssetName(item.username) === targetInstagramName
+    );
+
+    if (!page || !page.access_token || !instagram?.id) {
+      console.warn("Meta selected assets could not be resolved", {
+        pageFound: Boolean(page),
+        pageTokenFound: Boolean(page?.access_token),
+        instagramFound: Boolean(instagram),
+        pageCount: pages.length,
+        instagramAccountCount: instagramAccounts.length
+      });
+      return metaRedirect("assets_not_found");
+    }
+
+    const tokenCiphertext = encryptMetaToken(businessToken.access_token);
+    const pageTokenCiphertext = encryptMetaToken(page.access_token);
+    const tokenExpiresAt = Number(businessToken.expires_in) > 0
+      ? new Date(Date.now() + Number(businessToken.expires_in) * 1000).toISOString()
+      : null;
+    const grantedScopes = META_SCOPES;
+    const metadata = {
+      facebook_page_id: page.id,
+      facebook_page_name: page.name,
+      facebook_page_access_token_ciphertext: pageTokenCiphertext,
+      instagram_business_account_id: instagram.id,
+      instagram_username: instagram.username,
+      meta_system_user_id: metaBusinessIdentity.id,
+      client_business_id: metaBusinessIdentity.client_business_id || null,
+      auth_method: "facebook_login_for_business",
+      login_configuration_id: META_LOGIN_CONFIG_ID,
+      token_type: "business_integration_system_user",
+      token_expires_in: businessToken.expires_in || null,
+      graph_api_version: META_GRAPH_VERSION,
+      connected_at: new Date().toISOString()
+    };
+    const label = "Facebook: " + page.name + " · Instagram: @" + instagram.username;
+
+    await pool.query(
+      "INSERT INTO connected_accounts (provider, account_label, external_account_id, status, scopes, token_ciphertext, token_expires_at, metadata, last_error, updated_at) " +
+      "VALUES ('meta', $1, $2, 'connected', $3::text[], $4, $5, $6::jsonb, NULL, now()) " +
+      "ON CONFLICT (provider, external_account_id) DO UPDATE SET " +
+      "account_label = EXCLUDED.account_label, status = 'connected', scopes = EXCLUDED.scopes, " +
+      "token_ciphertext = EXCLUDED.token_ciphertext, token_expires_at = EXCLUDED.token_expires_at, " +
+      "metadata = EXCLUDED.metadata, last_error = NULL, updated_at = now()",
+      [
+        label,
+        String(page.id),
+        grantedScopes,
+        tokenCiphertext,
+        tokenExpiresAt,
+        JSON.stringify(metadata)
+      ]
+    );
+
+    return metaRedirect("connected");
+  } catch (error) {
+    console.error("Meta OAuth callback failed", {
+      code: error?.code || "UNKNOWN",
+      metaCode: error?.metaCode || null
+    });
+    return metaRedirect("failed");
+  }
+}
+
+
+
+async function handleGoogleOAuthStart(request) {
+  const userId = await authenticate(request);
+  if (!userId) return json(request, { error: "Unauthorized" }, 401);
+
+  try {
+    if (!(await requireOwner(userId))) return json(request, { error: "Forbidden" }, 403);
+    if (!hasGoogleSecrets()) {
+      return json(request, {
+        error: "Google Search Console setup is incomplete. Add GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET to the server deployment."
+      }, 503);
+    }
+
+    const state = randomBytes(32).toString("base64url");
+    const stateHash = createHash("sha256").update(state).digest("hex");
+    await pool.query(
+      "DELETE FROM google_oauth_states WHERE expires_at < now() OR consumed_at < now() - interval '1 day'"
+    );
+    await pool.query(
+      "INSERT INTO google_oauth_states (state_hash, owner_id, expires_at) VALUES ($1, $2, now() + interval '10 minutes')",
+      [stateHash, userId]
+    );
+
+    const authorizeUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+    authorizeUrl.searchParams.set("client_id", process.env.GOOGLE_OAUTH_CLIENT_ID);
+    authorizeUrl.searchParams.set("redirect_uri", GOOGLE_OAUTH_REDIRECT_URI);
+    authorizeUrl.searchParams.set("response_type", "code");
+    authorizeUrl.searchParams.set("scope", GOOGLE_SEARCH_CONSOLE_SCOPE);
+    authorizeUrl.searchParams.set("access_type", "offline");
+    authorizeUrl.searchParams.set("prompt", "consent");
+    authorizeUrl.searchParams.set("include_granted_scopes", "true");
+    authorizeUrl.searchParams.set("state", state);
+
+    return json(request, { authorizeUrl: authorizeUrl.toString() });
+  } catch (error) {
+    console.error("Google OAuth start failed", { code: error?.code || "UNKNOWN" });
+    return json(request, { error: "Could not start Google Search Console connection." }, 500);
+  }
+}
+
+async function handleGoogleOAuthCallback(request, url) {
+  if (url.searchParams.has("error")) {
+    return googleRedirect("cancelled");
+  }
+
+  const code = url.searchParams.get("code");
+  const state = url.searchParams.get("state");
+  if (!code || !state || !hasGoogleSecrets()) return googleRedirect("setup_required");
+
+  try {
+    const stateHash = createHash("sha256").update(state).digest("hex");
+    const consumed = await pool.query(
+      "UPDATE google_oauth_states SET consumed_at = now() WHERE state_hash = $1 AND consumed_at IS NULL AND expires_at > now() RETURNING owner_id",
+      [stateHash]
+    );
+    const ownerId = consumed.rows[0]?.owner_id;
+    if (!ownerId || !(await requireOwner(ownerId))) return googleRedirect("invalid_state");
+
+    const tokenForm = new URLSearchParams({
+      code,
+      client_id: process.env.GOOGLE_OAUTH_CLIENT_ID,
+      client_secret: process.env.GOOGLE_OAUTH_CLIENT_SECRET,
+      redirect_uri: GOOGLE_OAUTH_REDIRECT_URI,
+      grant_type: "authorization_code"
+    });
+    const token = await fetchGoogleJson("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: tokenForm.toString()
+    });
+    if (!token.access_token) return googleRedirect("token_exchange_failed");
+
+    const sites = await fetchGoogleJson("https://www.googleapis.com/webmasters/v3/sites", {
+      headers: { Authorization: "Bearer " + token.access_token }
+    });
+    const siteEntries = Array.isArray(sites.siteEntry) ? sites.siteEntry : [];
+    const targetHost = googlePropertyHost(GOOGLE_TARGET_SITE_URL);
+    const site = siteEntries.find((item) => item.siteUrl === GOOGLE_TARGET_SITE_URL) ||
+      siteEntries.find((item) => item.siteUrl === "sc-domain:" + targetHost) ||
+      siteEntries.find((item) => googlePropertyHost(item.siteUrl) === targetHost);
+
+    if (!site?.siteUrl) {
+      console.info("Google Search Console property is not available to the authorised account", {
+        targetHost,
+        visiblePropertyCount: siteEntries.length
+      });
+      return googleRedirect("property_not_found");
+    }
+
+    const existing = await pool.query(
+      "SELECT refresh_token_ciphertext FROM connected_accounts WHERE provider = 'google_search_console' AND external_account_id = $1 LIMIT 1",
+      [site.siteUrl]
+    );
+    const refreshToken = token.refresh_token ||
+      existing.rows[0]?.refresh_token_ciphertext
+        ? (token.refresh_token ? encryptMetaToken(token.refresh_token) : existing.rows[0].refresh_token_ciphertext)
+        : null;
+
+    if (!refreshToken) return googleRedirect("offline_access_missing");
+
+    const expiresAt = Number(token.expires_in) > 0
+      ? new Date(Date.now() + Number(token.expires_in) * 1000).toISOString()
+      : null;
+    const scopes = [GOOGLE_SEARCH_CONSOLE_SCOPE];
+    const metadata = {
+      site_url: site.siteUrl,
+      permission_level: site.permissionLevel || null,
+      auth_method: "google_oauth_web",
+      connected_at: new Date().toISOString()
+    };
+
+    await pool.query(
+      "INSERT INTO connected_accounts (provider, account_label, external_account_id, status, scopes, token_ciphertext, refresh_token_ciphertext, token_expires_at, metadata, last_error, updated_at) " +
+      "VALUES ('google_search_console', $1, $2, 'connected', $3::text[], $4, $5, $6, $7::jsonb, NULL, now()) " +
+      "ON CONFLICT (provider, external_account_id) DO UPDATE SET " +
+      "account_label = EXCLUDED.account_label, status = 'connected', scopes = EXCLUDED.scopes, " +
+      "token_ciphertext = EXCLUDED.token_ciphertext, " +
+      "refresh_token_ciphertext = COALESCE(EXCLUDED.refresh_token_ciphertext, connected_accounts.refresh_token_ciphertext), " +
+      "token_expires_at = EXCLUDED.token_expires_at, metadata = EXCLUDED.metadata, last_error = NULL, updated_at = now()",
+      [
+        "Google Search Console: " + site.siteUrl,
+        site.siteUrl,
+        scopes,
+        encryptMetaToken(token.access_token),
+        refreshToken,
+        expiresAt,
+        JSON.stringify(metadata)
+      ]
+    );
+
+    return googleRedirect("connected");
+  } catch (error) {
+    console.error("Google OAuth callback failed", {
+      message: error?.message || "Unknown Google OAuth error",
+      status: error?.googleStatus || null
+    });
+    return googleRedirect("failed");
+  }
+}
+
+async function handleGoogleSearchSync(request) {
+  const userId = await authenticate(request);
+  if (!userId) return json(request, { error: "Unauthorized" }, 401);
+
+  let accountId = null;
+  let syncLogId = null;
+  try {
+    if (!(await requireOwner(userId))) return json(request, { error: "Forbidden" }, 403);
+    if (!hasGoogleSecrets()) {
+      return json(request, { error: "Google Search Console credentials are not configured on the server." }, 503);
+    }
+
+    const body = await request.json().catch(() => ({}));
+    const requestedDays = Number(body.days || 30);
+    const days = [7, 30, 90].includes(requestedDays) ? requestedDays : 30;
+
+    const accountResult = await pool.query(
+      "SELECT id, external_account_id, token_ciphertext, refresh_token_ciphertext, token_expires_at, metadata " +
+      "FROM connected_accounts WHERE provider = 'google_search_console' AND status = 'connected' " +
+      "ORDER BY updated_at DESC LIMIT 1"
+    );
+    const account = accountResult.rows[0];
+    if (!account) {
+      return json(request, { error: "Connect the EMB SPARKLY Google Search Console property first." }, 409);
+    }
+    accountId = account.id;
+
+    const accessToken = await getGoogleAccessToken(account);
+    const now = new Date();
+    const pacificToday = googleDateInPacific(now);
+    const endObject = new Date(pacificToday + "T00:00:00Z");
+    endObject.setUTCDate(endObject.getUTCDate() - 3);
+    const endDate = endObject.toISOString().slice(0, 10);
+    const startObject = new Date(endObject);
+    startObject.setUTCDate(startObject.getUTCDate() - (days - 1));
+    const startDate = startObject.toISOString().slice(0, 10);
+    const propertyUrl = account.external_account_id;
+
+    const logResult = await pool.query(
+      "INSERT INTO integration_sync_logs (connected_account_id, provider, sync_type, status, metadata) " +
+      "VALUES ($1, 'google_search_console', 'search_analytics', 'running', $2::jsonb) RETURNING id",
+      [accountId, JSON.stringify({ days, start_date: startDate, end_date: endDate, property_url: propertyUrl })]
+    );
+    syncLogId = logResult.rows[0]?.id || null;
+
+    const groups = [
+      { name: "daily", dimensions: ["date"] },
+      { name: "query", dimensions: ["date", "query"] },
+      { name: "page", dimensions: ["date", "page"] }
+    ];
+    let recordsRead = 0;
+    let recordsWritten = 0;
+    const warnings = [];
+
+    for (const group of groups) {
+      try {
+        let startRow = 0;
+        let pageCount = 0;
+        while (pageCount < 4) {
+          const endpoint = "https://www.googleapis.com/webmasters/v3/sites/" +
+            encodeURIComponent(propertyUrl) + "/searchAnalytics/query";
+          const payload = await fetchGoogleJson(endpoint, {
+            method: "POST",
+            headers: {
+              Authorization: "Bearer " + accessToken,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              startDate,
+              endDate,
+              dimensions: group.dimensions,
+              type: "web",
+              dataState: "final",
+              rowLimit: 25000,
+              startRow
+            })
+          });
+          const rows = Array.isArray(payload.rows) ? payload.rows : [];
+          recordsRead += rows.length;
+
+          for (const row of rows) {
+            const keys = Array.isArray(row.keys) ? row.keys : [];
+            const metricDate = keys[0];
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(String(metricDate || ""))) continue;
+            const queryText = group.name === "query" ? String(keys[1] || "") : "__all_queries__";
+            const pageUrl = group.name === "page" ? String(keys[1] || "") : "__all_pages__";
+            const countryCode = "ALL";
+            const device = "ALL";
+
+            await pool.query(
+              "INSERT INTO search_metrics (connected_account_id, property_url, query_text, page_url, country_code, device, clicks, impressions, ctr, average_position, metric_date, metadata) " +
+              "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::date, $12::jsonb) " +
+              "ON CONFLICT (property_url, query_text, page_url, country_code, device, metric_date) DO UPDATE SET " +
+              "connected_account_id = EXCLUDED.connected_account_id, clicks = EXCLUDED.clicks, impressions = EXCLUDED.impressions, " +
+              "ctr = EXCLUDED.ctr, average_position = EXCLUDED.average_position, metadata = EXCLUDED.metadata, imported_at = now()",
+              [
+                accountId,
+                propertyUrl,
+                queryText,
+                pageUrl,
+                countryCode,
+                device,
+                Math.round(Number(row.clicks || 0)),
+                Math.round(Number(row.impressions || 0)),
+                Number.isFinite(Number(row.ctr)) ? Number(row.ctr) : null,
+                Number.isFinite(Number(row.position)) ? Number(row.position) : null,
+                metricDate,
+                JSON.stringify({
+                  dimension_group: group.name,
+                  sync_days: days,
+                  start_date: startDate,
+                  end_date: endDate
+                })
+              ]
+            );
+            recordsWritten += 1;
+          }
+
+          pageCount += 1;
+          if (rows.length < 25000) break;
+          startRow += 25000;
+        }
+      } catch (error) {
+        warnings.push(group.name + ": " + (error?.message || "Google Search Console request failed"));
+      }
+    }
+
+    if (recordsWritten === 0 && warnings.length) {
+      throw new Error("GOOGLE_SEARCH_SYNC_UNAVAILABLE: " + warnings.slice(0, 2).join("; "));
+    }
+
+    const warningSummary = warnings.length ? warnings.join("; ").slice(0, 900) : null;
+    await pool.query(
+      "UPDATE connected_accounts SET last_synced_at = now(), last_error = $1, updated_at = now() WHERE id = $2",
+      [warningSummary, accountId]
+    );
+    if (syncLogId) {
+      await pool.query(
+        "UPDATE integration_sync_logs SET status = $1, records_read = $2, records_written = $3, finished_at = now(), error_summary = $4, metadata = metadata || $5::jsonb WHERE id = $6",
+        [warnings.length ? "partial" : "success", recordsRead, recordsWritten, warningSummary, JSON.stringify({ dimension_groups: groups.map((item) => item.name) }), syncLogId]
+      );
+    }
+
+    return json(request, {
+      ok: true,
+      days,
+      startDate,
+      endDate,
+      recordsRead,
+      recordsWritten,
+      warnings,
+      syncedAt: new Date().toISOString()
+    });
+  } catch (error) {
+    const message = error?.message || "Google Search Console sync failed.";
+    const safeSummary = message.startsWith("GOOGLE_SEARCH_SYNC_UNAVAILABLE")
+      ? message.slice(0, 900)
+      : ["GOOGLE_REFRESH_TOKEN_UNAVAILABLE", "GOOGLE_REFRESH_TOKEN_FAILED"].includes(message)
+        ? message
+        : "Google Search Console sync failed. Please reconnect the account and try again.";
+    if (syncLogId) {
+      await pool.query(
+        "UPDATE integration_sync_logs SET status = 'failed', finished_at = now(), error_summary = $1 WHERE id = $2",
+        [safeSummary, syncLogId]
+      ).catch(() => {});
+    }
+    if (accountId) {
+      await pool.query(
+        "UPDATE connected_accounts SET last_error = $1, updated_at = now() WHERE id = $2",
+        [safeSummary, accountId]
+      ).catch(() => {});
+    }
+    console.error("Google Search Console sync failed", {
+      message: safeSummary,
+      status: error?.googleStatus || null
+    });
+    return json(request, { error: safeSummary }, 502);
+  }
+}
+
+async function handleMetaInsightsSync(request) {
+  const userId = await authenticate(request);
+  if (!userId) return json(request, { error: "Unauthorized" }, 401);
+
+  let connectedAccountId = null;
+  let syncLogId = null;
+  try {
+    if (!(await requireOwner(userId))) return json(request, { error: "Forbidden" }, 403);
+
+    const body = await request.json().catch(() => ({}));
+    const requestedDays = Number(body.days || 30);
+    const days = [7, 30, 90].includes(requestedDays) ? requestedDays : 30;
+
+    const accountResult = await pool.query(
+      "SELECT id, token_ciphertext, metadata FROM connected_accounts WHERE provider = 'meta' AND status = 'connected' ORDER BY updated_at DESC LIMIT 1"
+    );
+    const account = accountResult.rows[0];
+    if (!account) {
+      return json(request, { error: "Connect the EMB SPARKLY Meta account before syncing insights." }, 409);
+    }
+
+    connectedAccountId = account.id;
+    const metadata = account.metadata || {};
+    const businessToken = decryptMetaToken(account.token_ciphertext);
+    const pageToken = decryptMetaToken(metadata.facebook_page_access_token_ciphertext);
+    const pageId = String(metadata.facebook_page_id || "");
+    const instagramId = String(metadata.instagram_business_account_id || "");
+    if (!pageId || !instagramId) throw new Error("META_CONNECTED_ASSETS_MISSING");
+
+    const logResult = await pool.query(
+      "INSERT INTO integration_sync_logs (connected_account_id, provider, sync_type, status, metadata) VALUES ($1, 'meta', 'insights', 'running', $2::jsonb) RETURNING id",
+      [connectedAccountId, JSON.stringify({ days, graph_api_version: META_GRAPH_VERSION })]
+    );
+    syncLogId = logResult.rows[0]?.id || null;
+
+    const now = new Date();
+    const untilDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
+    const sinceDate = new Date(untilDate);
+    sinceDate.setUTCDate(sinceDate.getUTCDate() - days);
+    const since = Math.floor(sinceDate.getTime() / 1000);
+    const until = Math.floor(untilDate.getTime() / 1000);
+    // Instagram Insights accepts a maximum 30-day since/until interval.
+    const instagramSinceDate = new Date(untilDate);
+    instagramSinceDate.setUTCDate(instagramSinceDate.getUTCDate() - Math.min(days, 30));
+    const instagramSince = Math.floor(instagramSinceDate.getTime() / 1000);
+    const instagramRangeEndDate = new Date(untilDate.getTime() - 24 * 60 * 60 * 1000)
+      .toISOString().slice(0, 10);
+
+    const metricSets = [
+      {
+        platform: "facebook",
+        objectId: pageId,
+        accessToken: pageToken,
+        metrics: [
+          "page_post_engagements",
+          "page_follows",
+          "page_media_view",
+          "page_total_media_view_unique",
+          "page_views_total"
+        ]
+      },
+      {
+        platform: "instagram",
+        objectId: instagramId,
+        // Unified Login yields a business integration system-user token. The
+        // linked Page token is retained as a second supported credential path
+        // for Instagram Graph endpoints associated with that Page.
+        accessTokens: [businessToken, pageToken],
+        metrics: [
+          "reach",
+          "follower_count",
+          "accounts_engaged",
+          "total_interactions",
+          "views"
+        ]
+      }
+    ];
+
+    let recordsRead = 0;
+    let recordsWritten = 0;
+    const warnings = [];
+
+    for (const set of metricSets) {
+      for (const metricName of set.metrics) {
+        try {
+          let payload = null;
+          let lastMetricError = null;
+          const candidates = set.accessTokens || [set.accessToken];
+          for (const candidateToken of candidates) {
+            try {
+              const totalValueMetrics = ["accounts_engaged", "total_interactions", "views"];
+              payload = await graphGet(set.objectId + "/insights", {
+                metric: metricName,
+                period: "day",
+                ...(set.platform === "instagram" ? { since: instagramSince } : { since }),
+                until,
+                ...(set.platform === "instagram" && totalValueMetrics.includes(metricName)
+                  ? { metric_type: "total_value" }
+                  : {}),
+                access_token: candidateToken
+              });
+              lastMetricError = null;
+              break;
+            } catch (candidateError) {
+              lastMetricError = candidateError;
+            }
+          }
+          if (lastMetricError) throw lastMetricError;
+          const entries = Array.isArray(payload?.data) ? payload.data : [];
+          const usesTotalValue = set.platform === "instagram" &&
+            ["accounts_engaged", "total_interactions", "views"].includes(metricName);
+          for (const entry of entries) {
+            const values = usesTotalValue
+              ? (entry.total_value && entry.total_value.value !== undefined
+                  ? [{ value: entry.total_value.value, end_time: untilDate.toISOString() }]
+                  : [])
+              : (Array.isArray(entry.values) ? entry.values : []);
+            recordsRead += values.length;
+            for (const point of values) {
+              const rawValue = point?.value;
+              const metricValue = typeof rawValue === "number"
+                ? rawValue
+                : typeof rawValue === "string" && rawValue.trim() !== "" && Number.isFinite(Number(rawValue))
+                  ? Number(rawValue)
+                  : null;
+              if (metricValue === null || !Number.isFinite(metricValue)) continue;
+
+              const endTime = point.end_time || untilDate.toISOString();
+              const parsedDate = new Date(endTime);
+              if (!Number.isFinite(parsedDate.getTime())) continue;
+              // Daily values are stored on their represented bucket day. For
+              // total_value metrics, keep one rolling range snapshot per day.
+              const bucketDate = usesTotalValue
+                ? new Date(untilDate.getTime() - 24 * 60 * 60 * 1000)
+                : entry.period === "day"
+                  ? new Date(parsedDate.getTime() - 24 * 60 * 60 * 1000)
+                  : parsedDate;
+              const metricDate = usesTotalValue
+                ? instagramRangeEndDate
+                : bucketDate.toISOString().slice(0, 10);
+              const storedPeriod = usesTotalValue ? "total_over_range" : (entry.period || "day");
+              await pool.query(
+                "INSERT INTO social_metrics (connected_account_id, platform, metric_name, metric_value, metric_date, period, metadata) " +
+                "VALUES ($1, $2, $3, $4, $5::date, $6, $7::jsonb) " +
+                "ON CONFLICT (connected_account_id, platform, metric_name, metric_date, period) DO UPDATE SET " +
+                "metric_value = EXCLUDED.metric_value, metadata = EXCLUDED.metadata, imported_at = now()",
+                [
+                  connectedAccountId,
+                  set.platform,
+                  entry.name || metricName,
+                  metricValue,
+                  metricDate,
+                  storedPeriod,
+                  JSON.stringify({
+                    end_time: endTime,
+                    title: entry.title || null,
+                    description: entry.description || null,
+                    metric_type: usesTotalValue ? "total_value" : null,
+                    range_days: usesTotalValue ? Math.min(days, 30) : null,
+                    graph_api_version: META_GRAPH_VERSION
+                  })
+                ]
+              );
+              recordsWritten += 1;
+            }
+          }
+        } catch (metricError) {
+          const detail = [
+            "Meta error " + String(metricError?.metaCode || metricError?.code || "request failed"),
+            metricError?.metaSubcode ? "subcode " + metricError.metaSubcode : "",
+            metricError?.metaType || "",
+            metricError?.metaMessage || ""
+          ].filter(Boolean).join(" · ");
+          warnings.push(set.platform + "." + metricName + " (" + detail + ")");
+        }
+      }
+    }
+
+    if (recordsWritten === 0 && warnings.length > 0) {
+      throw new Error("META_INSIGHTS_UNAVAILABLE: " + warnings.slice(0, 3).join("; "));
+    }
+
+    const warningSummary = warnings.length ? warnings.join("; ").slice(0, 900) : null;
+    await pool.query(
+      "UPDATE connected_accounts SET last_synced_at = now(), last_error = $1, updated_at = now() WHERE id = $2",
+      [warningSummary, connectedAccountId]
+    );
+    if (syncLogId) {
+      await pool.query(
+        "UPDATE integration_sync_logs SET status = $1, records_read = $2, records_written = $3, finished_at = now(), error_summary = $4, metadata = metadata || $5::jsonb WHERE id = $6",
+        [warnings.length ? "partial" : "success", recordsRead, recordsWritten, warningSummary, JSON.stringify({ platforms: ["facebook", "instagram"] }), syncLogId]
+      );
+    }
+
+    return json(request, {
+      ok: true,
+      days,
+      recordsRead,
+      recordsWritten,
+      warnings,
+      syncedAt: new Date().toISOString()
+    });
+  } catch (error) {
+    const errorSummary = error?.message?.startsWith("META_INSIGHTS_UNAVAILABLE")
+      ? error.message.slice(0, 900)
+      : error?.metaCode
+        ? "Meta API error " + String(error.metaCode)
+        : error?.message === "META_TOKEN_CIPHERTEXT_INVALID" ||
+            error?.message === "META_ENCRYPTION_NOT_CONFIGURED" ||
+            error?.message === "META_CONNECTED_ASSETS_MISSING"
+          ? error.message
+          : "Meta insights sync failed. Please try again.";
+    if (syncLogId) {
+      await pool.query(
+        "UPDATE integration_sync_logs SET status = 'failed', finished_at = now(), error_summary = $1 WHERE id = $2",
+        [errorSummary, syncLogId]
+      ).catch(() => {});
+    }
+    if (connectedAccountId) {
+      await pool.query(
+        "UPDATE connected_accounts SET last_error = $1, updated_at = now() WHERE id = $2",
+        [errorSummary, connectedAccountId]
+      ).catch(() => {});
+    }
+    console.error("Meta insights sync failed", {
+      message: errorSummary,
+      metaCode: error?.metaCode || null
+    });
+    return json(request, { error: errorSummary }, 502);
+  }
+}
+
+
+async function getEngagementOwner(request) {
+  const userId = await authenticate(request);
+  if (!userId) return { error: json(request, { error: "Unauthorized" }, 401) };
+  if (!(await requireOwner(userId))) {
+    return { error: json(request, { error: "Forbidden" }, 403) };
+  }
+  return { userId };
+}
+
+function safeEngagementText(value, maxLength = 500) {
+  if (typeof value !== "string") return null;
+  const cleaned = value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").trim();
+  return cleaned ? cleaned.slice(0, maxLength) : null;
+}
+
+async function handleCustomerEngagementList(request) {
+  const auth = await getEngagementOwner(request);
+  if (auth.error) return auth.error;
+
+  try {
+    const [conversations, approvals, counts] = await Promise.all([
+      pool.query(
+        "SELECT c.id, c.channel, c.contact_name, c.contact_handle, c.subject, c.status, c.priority, c.last_message_at, c.created_at, " +
+        "COALESCE((SELECT json_agg(message_row ORDER BY message_row.created_at ASC) FROM (" +
+        "  SELECT m.id, m.direction, m.body, m.status, m.model_name, m.approval_request_id, m.created_at " +
+        "  FROM customer_messages m WHERE m.conversation_id = c.id " +
+        "  ORDER BY m.created_at DESC LIMIT 20" +
+        ") AS message_row), '[]'::json) AS messages " +
+        "FROM customer_conversations c " +
+        "ORDER BY c.last_message_at DESC NULLS LAST, c.created_at DESC LIMIT 100"
+      ),
+      pool.query(
+        "SELECT ar.id, ar.title, ar.description, ar.proposed_payload, ar.created_at, " +
+        "m.id AS message_id, c.id AS conversation_id, c.channel, c.contact_name, c.contact_handle " +
+        "FROM approval_requests ar " +
+        "JOIN customer_messages m ON m.approval_request_id = ar.id " +
+        "JOIN customer_conversations c ON c.id = m.conversation_id " +
+        "WHERE ar.action_type = 'customer_reply' AND ar.status = 'pending' " +
+        "ORDER BY ar.created_at DESC LIMIT 50"
+      ),
+      pool.query(
+        "SELECT count(*)::int AS total, " +
+        "count(*) FILTER (WHERE status = 'new')::int AS new_count, " +
+        "(SELECT count(*)::int FROM approval_requests WHERE action_type = 'customer_reply' AND status = 'pending') AS pending_replies " +
+        "FROM customer_conversations WHERE status <> 'closed'"
+      )
+    ]);
+
+    return json(request, {
+      ok: true,
+      conversations: conversations.rows,
+      approvals: approvals.rows,
+      counts: counts.rows[0] || { total: 0, new_count: 0, pending_replies: 0 },
+      aiAvailable: Boolean(process.env.NEON_AI_GATEWAY_BASE_URL && process.env.NEON_AI_GATEWAY_TOKEN),
+      messagingMode: "approval_only"
+    });
+  } catch (error) {
+    console.error("Customer engagement load failed", { code: error?.code || "UNKNOWN" });
+    return json(request, { error: "Customer engagement data could not be loaded" }, 500);
+  }
+}
+
+async function handleCustomerConversationCreate(request) {
+  const auth = await getEngagementOwner(request);
+  if (auth.error) return auth.error;
+
+  let body;
+  try {
+    const raw = await request.text();
+    if (raw.length > 12000) return json(request, { error: "Enquiry is too large" }, 413);
+    body = JSON.parse(raw);
+  } catch {
+    return json(request, { error: "Invalid enquiry payload" }, 400);
+  }
+
+  const allowedChannels = new Set(["instagram", "facebook", "whatsapp", "website", "email", "other"]);
+  const channel = safeEngagementText(body?.channel, 20)?.toLowerCase();
+  const contactName = safeEngagementText(body?.contact_name, 100);
+  const contactHandle = safeEngagementText(body?.contact_handle, 160);
+  const subject = safeEngagementText(body?.subject, 180);
+  const message = safeEngagementText(body?.message, 4000);
+
+  if (!allowedChannels.has(channel)) return json(request, { error: "Choose a supported enquiry channel" }, 400);
+  if (!message) return json(request, { error: "Enter the customer's enquiry first" }, 400);
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const inserted = await client.query(
+      "INSERT INTO customer_conversations (channel, contact_name, contact_handle, subject, status, last_message_at) " +
+      "VALUES ($1, $2, $3, $4, 'new', now()) RETURNING id",
+      [channel, contactName, contactHandle, subject]
+    );
+    const conversationId = inserted.rows[0].id;
+    await client.query(
+      "INSERT INTO customer_messages (conversation_id, direction, body, status) VALUES ($1, 'inbound', $2, 'received')",
+      [conversationId, message]
+    );
+    await client.query("COMMIT");
+    return json(request, { ok: true, conversationId }, 201);
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    console.error("Customer enquiry create failed", { code: error?.code || "UNKNOWN" });
+    return json(request, { error: "The enquiry could not be saved" }, 500);
+  } finally {
+    client.release();
+  }
+}
+
+function aiGatewayError(request, status, payload) {
+  const reason = payload?.error?.unavailable_reason || payload?.unavailable_reason || "";
+  if (status === 403 && reason === "paid_plan_required") {
+    return json(request, {
+      error: "AI Gateway credits are not enabled for this Neon account yet.",
+      code: "AI_GATEWAY_CREDITS_REQUIRED"
+    }, 402);
+  }
+  if (status === 401 || status === 403) {
+    return json(request, { error: "The AI Gateway is not authorised for this branch.", code: "AI_GATEWAY_UNAUTHORISED" }, 503);
+  }
+  return json(request, { error: "The AI reply service is temporarily unavailable.", code: "AI_GATEWAY_UNAVAILABLE" }, 502);
+}
+
+async function handleCustomerReplyDraft(request) {
+  const auth = await getEngagementOwner(request);
+  if (auth.error) return auth.error;
+
+  const gatewayBase = String(process.env.NEON_AI_GATEWAY_BASE_URL || "").replace(/\/+$/, "");
+  const gatewayToken = process.env.NEON_AI_GATEWAY_TOKEN || "";
+  if (!gatewayBase || !gatewayToken) {
+    return json(request, { error: "The AI Gateway is not available on this branch.", code: "AI_GATEWAY_NOT_CONFIGURED" }, 503);
+  }
+
+  let body;
+  try {
+    const raw = await request.text();
+    if (raw.length > 2000) return json(request, { error: "Request is too large" }, 413);
+    body = JSON.parse(raw);
+  } catch {
+    return json(request, { error: "Invalid draft request" }, 400);
+  }
+
+  const conversationId = safeEngagementText(body?.conversation_id, 50);
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(conversationId || "")) {
+    return json(request, { error: "A valid conversation is required" }, 400);
+  }
+
+  try {
+    const conversationResult = await pool.query(
+      "SELECT id, channel, contact_name, contact_handle, subject, status FROM customer_conversations WHERE id = $1 LIMIT 1",
+      [conversationId]
+    );
+    const conversation = conversationResult.rows[0];
+    if (!conversation) return json(request, { error: "Conversation not found" }, 404);
+
+    const historyResult = await pool.query(
+      "SELECT direction, body FROM (" +
+      "  SELECT direction, body, created_at FROM customer_messages WHERE conversation_id = $1 " +
+      "  ORDER BY created_at DESC LIMIT 12" +
+      ") AS recent ORDER BY created_at ASC",
+      [conversationId]
+    );
+    if (!historyResult.rows.length) return json(request, { error: "This conversation has no messages to reply to" }, 400);
+
+    let catalogueResponse;
+    try {
+      catalogueResponse = await fetch(gatewayBase + "/v1/models", {
+        headers: { Authorization: "Bearer " + gatewayToken, Accept: "application/json" },
+        redirect: "error"
+      });
+    } catch {
+      return json(request, { error: "The AI model catalogue could not be reached.", code: "AI_GATEWAY_UNAVAILABLE" }, 502);
+    }
+    const catalogue = await catalogueResponse.json().catch(() => ({}));
+    if (!catalogueResponse.ok) return aiGatewayError(request, catalogueResponse.status, catalogue);
+
+    const enabledModels = (Array.isArray(catalogue.data) ? catalogue.data : [])
+      .filter((model) => model?.enabled === true &&
+        (model?.architecture?.output_modalities || []).includes("text"));
+    const preferredModels = ["gemini-3-flash", "gpt-5-mini", "claude-haiku-4-5"];
+    const model = preferredModels.find((id) => enabledModels.some((item) => item.id === id)) ||
+      enabledModels[0]?.id;
+    if (!model) {
+      return json(request, {
+        error: "No text-generation model is currently enabled for this AI Gateway.",
+        code: "AI_MODEL_UNAVAILABLE"
+      }, 503);
+    }
+
+    const brandContext = [
+      "Business: EMB SPARKLY, an online clothing and food-items store.",
+      "The business serves customers in the United States. Do not assume every enquiry is from the United States.",
+      "The business is associated with Hillside, New Jersey.",
+      "Never invent product availability, prices, discounts, payment methods, delivery fees, dispatch dates or order statuses.",
+      "Use only details stated in the conversation. If important information is missing, ask a concise question or say the team will confirm it."
+    ].join("\n");
+    const transcript = historyResult.rows.map((item) =>
+      (item.direction === "inbound" ? "CUSTOMER: " : "EMB SPARKLY: ") + item.body
+    ).join("\n");
+
+    const completionResponse = await fetch(gatewayBase + "/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + gatewayToken,
+        "Content-Type": "application/json",
+        Accept: "application/json"
+      },
+      body: JSON.stringify({
+        model,
+        messages: [
+          {
+            role: "system",
+            content: "You draft replies for EMB SPARKLY customer enquiries. Be warm, clear, natural and concise. Keep the reply under 90 words. Reply in the customer's language. Do not claim that a message has been sent, an order has been changed, or a transaction has been completed. Never ask for card details, passwords or one-time codes. Do not invent any business facts. If the customer's request needs an unknown fact, ask one useful follow-up question or say the team will verify it. Return only the message text, with no quotation marks or explanation.\n\n" + brandContext
+          },
+          {
+            role: "user",
+            content: "Channel: " + conversation.channel + "\nSubject: " + (conversation.subject || "General enquiry") +
+              "\nConversation:\n" + transcript + "\n\nWrite the next customer-facing reply."
+          }
+        ],
+        temperature: 0.45,
+        max_tokens: 220
+      }),
+      redirect: "error"
+    });
+    const completion = await completionResponse.json().catch(() => ({}));
+    if (!completionResponse.ok) return aiGatewayError(request, completionResponse.status, completion);
+
+    const draftText = safeEngagementText(completion?.choices?.[0]?.message?.content, 2000);
+    if (!draftText) return json(request, { error: "The AI service returned an empty reply. Please try again." }, 502);
+
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const titleSuffix = conversation.contact_name || conversation.contact_handle || conversation.channel;
+      const approval = await client.query(
+        "INSERT INTO approval_requests (action_type, title, description, proposed_payload, status, requested_by) " +
+        "VALUES ('customer_reply', $1, $2, $3::jsonb, 'pending', $4) RETURNING id",
+        [
+          "Review customer reply · " + titleSuffix,
+          "AI-prepared " + conversation.channel + " reply. Review before any message is sent.",
+          JSON.stringify({
+            conversation_id: conversationId,
+            channel: conversation.channel,
+            recipient_handle: conversation.contact_handle,
+            reply: draftText,
+            execution_mode: "manual_only"
+          }),
+          auth.userId
+        ]
+      );
+      const approvalId = approval.rows[0].id;
+      const saved = await client.query(
+        "INSERT INTO customer_messages (conversation_id, direction, body, status, model_name, approval_request_id) " +
+        "VALUES ($1, 'outbound', $2, 'pending_approval', $3, $4) RETURNING id, body, status, model_name, created_at, approval_request_id",
+        [conversationId, draftText, model, approvalId]
+      );
+      await client.query(
+        "UPDATE customer_conversations SET status = 'drafted', last_message_at = now(), updated_at = now() WHERE id = $1",
+        [conversationId]
+      );
+      await client.query("COMMIT");
+      return json(request, {
+        ok: true,
+        message: saved.rows[0],
+        approval: { id: approvalId, status: "pending" },
+        model
+      }, 201);
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => {});
+      console.error("Customer reply draft save failed", { code: error?.code || "UNKNOWN" });
+      return json(request, { error: "The AI reply was generated but could not be saved for approval." }, 500);
+    } finally {
+      client.release();
+    }
+  } catch (error) {
+    console.error("Customer reply draft failed", {
+      code: error?.code || "UNKNOWN",
+      name: error?.name || "UnknownError"
+    });
+    return json(request, { error: "An AI reply could not be prepared. Please try again." }, 502);
+  }
+}
+
+async function handleCustomerReplyApproval(request) {
+  const auth = await getEngagementOwner(request);
+  if (auth.error) return auth.error;
+
+  let body;
+  try {
+    const raw = await request.text();
+    if (raw.length > 2000) return json(request, { error: "Request is too large" }, 413);
+    body = JSON.parse(raw);
+  } catch {
+    return json(request, { error: "Invalid approval request" }, 400);
+  }
+
+  const approvalId = safeEngagementText(body?.approval_id, 50);
+  const decision = safeEngagementText(body?.decision, 12)?.toLowerCase();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(approvalId || "")) {
+    return json(request, { error: "A valid approval request is required" }, 400);
+  }
+  if (!["approve","reject"].includes(decision)) {
+    return json(request, { error: "Choose approve or reject" }, 400);
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const updated = await client.query(
+      "UPDATE approval_requests SET status = $1, reviewed_by = $2, reviewed_at = now() " +
+      "WHERE id = $3 AND action_type = 'customer_reply' AND status = 'pending' RETURNING id",
+      [decision === "approve" ? "approved" : "rejected", auth.userId, approvalId]
+    );
+    if (!updated.rowCount) {
+      await client.query("ROLLBACK");
+      return json(request, { error: "This reply is no longer pending approval" }, 409);
+    }
+    await client.query(
+      "UPDATE customer_messages SET status = $1 WHERE approval_request_id = $2",
+      [decision === "approve" ? "approved" : "rejected", approvalId]
+    );
+    await client.query("COMMIT");
+    return json(request, {
+      ok: true,
+      approvalId,
+      status: decision === "approve" ? "approved" : "rejected",
+      note: "Approval records review only. Sending still requires a separately authorised messaging connection."
+    });
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    console.error("Customer reply approval failed", { code: error?.code || "UNKNOWN" });
+    return json(request, { error: "The approval decision could not be saved" }, 500);
+  } finally {
+    client.release();
+  }
+}
+
+const STOREFRONT_ORIGINS = new Set([
+  "https://embsparkly.com",
+  "https://www.embsparkly.com"
+]);
+const STOREFRONT_EVENT_NAMES = new Set([
+  "page_view",
+  "product_view",
+  "add_to_cart",
+  "checkout_start"
+]);
+
+function cleanStorefrontText(value, maxLength = 120) {
+  if (typeof value !== "string") return null;
+  const cleaned = value.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, maxLength);
+  return cleaned || null;
+}
+
+
+const SUPABASE_ORDER_SYNC_SECRET = process.env.SUPABASE_ORDER_SYNC_SECRET || "";
+
+function safeSecretMatch(candidate, expected) {
+  if (!candidate || !expected) return false;
+  const candidateBytes = Buffer.from(candidate, "utf8");
+  const expectedBytes = Buffer.from(expected, "utf8");
+  return candidateBytes.length === expectedBytes.length &&
+    timingSafeEqual(candidateBytes, expectedBytes);
+}
+
+async function handleSupabaseOrderSync(request) {
+  if (!SUPABASE_ORDER_SYNC_SECRET) {
+    return json(request, { error: "Order sync is not configured" }, 503);
+  }
+  const authorization = request.headers.get("authorization") || "";
+  const suppliedSecret = authorization.toLowerCase().startsWith("bearer ")
+    ? authorization.slice(7).trim()
+    : "";
+  if (!safeSecretMatch(suppliedSecret, SUPABASE_ORDER_SYNC_SECRET)) {
+    return json(request, { error: "Unauthorized" }, 401);
+  }
+
+  const rawBody = await request.text();
+  if (rawBody.length > 65536) {
+    return json(request, { error: "Order payload is too large" }, 413);
+  }
+
+  let body;
+  try {
+    body = JSON.parse(rawBody);
+  } catch {
+    return json(request, { error: "Invalid JSON payload" }, 400);
+  }
+
+  const order = body?.order;
+  const items = body?.items;
+  const externalOrderId = typeof order?.id === "string" ? order.id.trim() : "";
+  const status = typeof order?.status === "string" ? order.status.trim().toLowerCase() : "";
+  const paymentStatus = typeof order?.payment_status === "string"
+    ? order.payment_status.trim().toLowerCase()
+    : "";
+  const total = Number(order?.total);
+  const orderedAt = typeof order?.created_at === "string" ? new Date(order.created_at) : null;
+
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(externalOrderId) ||
+    !status || status.length > 40 ||
+    !paymentStatus || paymentStatus.length > 40 ||
+    !Number.isFinite(total) || total < 0 ||
+    !orderedAt || !Number.isFinite(orderedAt.getTime()) ||
+    !Array.isArray(items) || items.length > 100
+  ) {
+    return json(request, { error: "Invalid order fields" }, 400);
+  }
+
+  const safeItems = [];
+  for (const item of items) {
+    const name = typeof item?.name === "string" ? item.name.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 250) : "";
+    const quantity = Number(item?.quantity);
+    const unitPrice = Number(item?.price);
+    if (!name || !Number.isInteger(quantity) || quantity < 1 || quantity > 20 ||
+        !Number.isFinite(unitPrice) || unitPrice < 0) {
+      return json(request, { error: "Invalid order item fields" }, 400);
+    }
+    safeItems.push({ name, quantity, unitPrice, lineTotal: Number((unitPrice * quantity).toFixed(2)) });
+  }
+
+  const mappedStatus = status === "delivered" ? "completed" : status;
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const savedOrder = await client.query(
+      "INSERT INTO orders (external_order_id, order_status, payment_status, total, currency, ordered_at, source, metadata, updated_at) " +
+      "VALUES ($1, $2, $3, $4, 'USD', $5, 'supabase', $6::jsonb, now()) " +
+      "ON CONFLICT (external_order_id) DO UPDATE SET " +
+      "order_status = EXCLUDED.order_status, payment_status = EXCLUDED.payment_status, " +
+      "total = EXCLUDED.total, currency = EXCLUDED.currency, ordered_at = EXCLUDED.ordered_at, " +
+      "source = 'supabase', metadata = orders.metadata || EXCLUDED.metadata, updated_at = now() " +
+      "RETURNING id",
+      [
+        externalOrderId,
+        mappedStatus,
+        paymentStatus,
+        total,
+        orderedAt.toISOString(),
+        JSON.stringify({ source_project: "embsparkly_supabase", automatic_sync: true, source_status: status })
+      ]
+    );
+    const growthOrderId = savedOrder.rows[0].id;
+    await client.query("DELETE FROM order_items WHERE order_id = $1", [growthOrderId]);
+    for (const item of safeItems) {
+      await client.query(
+        "INSERT INTO order_items (order_id, product_name, quantity, unit_price, line_total, created_at) " +
+        "VALUES ($1, $2, $3, $4, $5, now())",
+        [growthOrderId, item.name, item.quantity, item.unitPrice, item.lineTotal]
+      );
+    }
+    await client.query("COMMIT");
+
+    await pool.query(
+      "UPDATE connected_accounts SET last_synced_at = now(), last_error = NULL, " +
+      "metadata = metadata || $1::jsonb, updated_at = now() " +
+      "WHERE provider = 'storefront' AND external_account_id = 'https://embsparkly.com/'",
+      [JSON.stringify({ orders_sync: "connected", orders_sync_last_at: new Date().toISOString() })]
+    );
+
+    return json(request, {
+      ok: true,
+      synced: true,
+      duplicateSafe: true,
+      items: safeItems.length
+    }, 200);
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    console.error("Supabase order sync failed", {
+      code: error?.code || "UNKNOWN",
+      message: error?.message || "Database error"
+    });
+    return json(request, { error: "Order could not be synced" }, 500);
+  } finally {
+    client.release();
+  }
+}
+
+async function handlePublicStorefrontEvent(request) {
+  const origin = request.headers.get("origin") || "";
+  if (!STOREFRONT_ORIGINS.has(origin)) {
+    return json(request, { error: "Unapproved storefront origin" }, 403);
+  }
+
+  const rawBody = await request.text();
+  if (rawBody.length > 8192) {
+    return json(request, { error: "Event payload is too large" }, 413);
+  }
+
+  let body;
+  try {
+    body = JSON.parse(rawBody);
+  } catch {
+    return json(request, { error: "Invalid event payload" }, 400);
+  }
+
+  const eventKey = cleanStorefrontText(body?.event_key, 80);
+  const eventName = cleanStorefrontText(body?.event_name, 40);
+  const pagePath = cleanStorefrontText(body?.page_path, 240);
+  if (
+    !eventKey ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(eventKey) ||
+    !STOREFRONT_EVENT_NAMES.has(eventName) ||
+    !pagePath ||
+    !pagePath.startsWith("/") ||
+    pagePath.startsWith("//") ||
+    pagePath.includes("?") ||
+    pagePath.includes("#")
+  ) {
+    return json(request, { error: "Invalid storefront event fields" }, 400);
+  }
+
+  const referrerHost = cleanStorefrontText(body?.referrer_host, 253);
+  const safeReferrerHost = referrerHost && /^[a-z0-9.-]+$/i.test(referrerHost)
+    ? referrerHost.toLowerCase()
+    : null;
+  const source = cleanStorefrontText(body?.source, 100);
+  const medium = cleanStorefrontText(body?.medium, 100);
+  const campaign = cleanStorefrontText(body?.campaign, 120);
+  const device = ["mobile", "tablet", "desktop"].includes(body?.device_category)
+    ? body.device_category
+    : null;
+
+  try {
+    const inserted = await pool.query(
+      "INSERT INTO website_events (event_key, event_name, page_path, referrer_host, source, medium, campaign, device_category, occurred_at, properties) " +
+      "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now(), '{}'::jsonb) " +
+      "ON CONFLICT (event_key) DO NOTHING RETURNING id",
+      [eventKey, eventName, pagePath, safeReferrerHost, source, medium, campaign, device]
+    );
+
+    await pool.query(
+      "INSERT INTO connected_accounts (provider, account_label, external_account_id, status, last_synced_at, metadata) " +
+      "VALUES ('storefront', 'EMB SPARKLY Store', 'https://embsparkly.com/', 'connected', now(), " +
+      "'{\"source\":\"first_party_storefront_tracker\",\"events_enabled\":true,\"orders_sync\":\"pending\"}'::jsonb) " +
+      "ON CONFLICT (provider, external_account_id) DO UPDATE SET status = 'connected', last_synced_at = now(), " +
+      "last_error = NULL, metadata = connected_accounts.metadata || EXCLUDED.metadata, updated_at = now()"
+    );
+
+    return json(request, {
+      ok: true,
+      accepted: inserted.rowCount === 1,
+      duplicate: inserted.rowCount === 0
+    }, 202);
+  } catch (error) {
+    console.error("Storefront event ingestion failed", {
+      message: error?.message || "Unknown database error"
+    });
+    return json(request, { error: "Storefront event could not be recorded" }, 500);
+  }
+}
+
 export default {
   async fetch(request) {
     const url = new URL(request.url);
@@ -85,8 +1602,56 @@ export default {
       return new Response(null, { status: 204, headers: corsHeaders(request) });
     }
 
+    if (url.pathname === "/api/customer-engagement" && request.method === "GET") {
+      return handleCustomerEngagementList(request);
+    }
+
+    if (url.pathname === "/api/customer-engagement/conversations" && request.method === "POST") {
+      return handleCustomerConversationCreate(request);
+    }
+
+    if (url.pathname === "/api/customer-engagement/drafts" && request.method === "POST") {
+      return handleCustomerReplyDraft(request);
+    }
+
+    if (url.pathname === "/api/approvals/customer-reply" && request.method === "POST") {
+      return handleCustomerReplyApproval(request);
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/integrations/supabase/orders") {
+      return handleSupabaseOrderSync(request);
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/storefront/events") {
+      return handlePublicStorefrontEvent(request);
+    }
+
     if (request.method === "GET" && url.pathname === "/health") {
       return json(request, { ok: true, service: "emb-sparkly-growth-api" });
+    }
+
+    if (request.method === "GET" && url.pathname === "/meta/oauth/callback") {
+      return handleMetaOAuthCallback(request, url);
+    }
+
+    if (request.method === "GET" && url.pathname === "/google/oauth/callback") {
+      return handleGoogleOAuthCallback(request, url);
+    }
+
+    if (request.method === "POST" && url.pathname === "/meta/oauth/start") {
+      return handleMetaOAuthStart(request);
+    }
+
+    if (request.method === "POST" && url.pathname === "/google/oauth/start") {
+      return handleGoogleOAuthStart(request);
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/google-search-console/sync") {
+      return handleGoogleSearchSync(request);
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/meta/sync") {
+      return handleMetaInsightsSync(request);
     }
 
     if (request.method !== "GET") {
@@ -115,7 +1680,9 @@ export default {
         opportunities,
         insights,
         approvals,
-        connections
+        connections,
+        socialMetrics,
+        searchQueries
       ] = await Promise.all([
         pool.query(
           "SELECT count(*)::int AS total FROM website_events WHERE occurred_at >= now() - ($1 * interval '1 day')",
@@ -130,7 +1697,9 @@ export default {
           [days]
         ),
         pool.query(
-          "SELECT coalesce(sum(clicks), 0)::int AS clicks, coalesce(sum(impressions), 0)::int AS impressions FROM search_metrics WHERE metric_date >= (current_date - ($1::integer * INTERVAL '1 day'))::date",
+          "SELECT coalesce(sum(clicks), 0)::int AS clicks, coalesce(sum(impressions), 0)::int AS impressions FROM search_metrics " +
+          "WHERE metric_date >= (current_date - ($1::integer * INTERVAL '1 day'))::date " +
+          "AND query_text = '__all_queries__' AND page_url = '__all_pages__' AND country_code = 'ALL' AND device = 'ALL'",
           [days]
         ),
         pool.query(
@@ -144,6 +1713,22 @@ export default {
         ),
         pool.query(
           "SELECT provider, account_label, status, last_synced_at, last_error FROM connected_accounts ORDER BY created_at DESC LIMIT 10"
+        ),
+        pool.query(
+          "SELECT sm.platform, sm.metric_name, sm.metric_value::text AS metric_value, to_char(sm.metric_date, 'YYYY-MM-DD') AS metric_date, sm.period, sm.imported_at " +
+          "FROM social_metrics sm JOIN connected_accounts ca ON ca.id = sm.connected_account_id " +
+          "WHERE ca.provider = 'meta' AND ca.status = 'connected' AND sm.metric_date >= current_date - ($1 * interval '1 day') " +
+          "ORDER BY sm.metric_date DESC, sm.platform, sm.metric_name",
+          [days]
+        ),
+        pool.query(
+          "SELECT query_text, coalesce(sum(clicks), 0)::int AS clicks, coalesce(sum(impressions), 0)::int AS impressions, " +
+          "CASE WHEN sum(impressions) > 0 THEN sum(clicks)::numeric / sum(impressions) ELSE 0 END AS ctr, " +
+          "CASE WHEN sum(impressions) > 0 THEN sum(average_position * impressions) / sum(impressions) ELSE NULL END AS average_position " +
+          "FROM search_metrics WHERE metric_date >= current_date - ($1 * interval '1 day') " +
+          "AND query_text <> '__all_queries__' AND page_url = '__all_pages__' AND country_code = 'ALL' AND device = 'ALL' " +
+          "GROUP BY query_text ORDER BY clicks DESC, impressions DESC LIMIT 50",
+          [days]
         )
       ]);
 
@@ -161,6 +1746,8 @@ export default {
         insights: insights.rows,
         pendingApprovals: approvals.rows[0].total,
         connections: connections.rows,
+        socialInsights: socialMetrics.rows,
+        searchQueries: searchQueries.rows,
         dataStatus: "database"
       });
     } catch (error) {
