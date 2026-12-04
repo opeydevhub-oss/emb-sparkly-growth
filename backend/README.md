@@ -30,4 +30,8 @@ Target development branch: `growth-api-dev` (`br-sparkling-field-bh3u7v1i`).
 
 ## Business platform integrations
 
-Meta, Google Search Console, and storefront connections require the business owner's OAuth consent and provider credentials. Tokens must stay server-side in encrypted storage or a managed secret store. Never put access tokens in browser code, Git, or screenshots.
+Meta and Google Search Console are connected through owner-authorised server-side OAuth.
+
+Storefront activity is collected through the first-party `POST /api/storefront/events` endpoint. It accepts only page views, product views, add-to-cart clicks, and checkout starts from the EMB SPARKLY website origin. It does not collect customer form contents, payment details, or order records.
+
+Supabase order syncing remains a separate pending integration. Do not mark order reporting as live until a secure server-side sync is added.
