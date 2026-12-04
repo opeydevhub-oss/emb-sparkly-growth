@@ -1589,6 +1589,317 @@ async function handlePublicStorefrontEvent(request) {
   }
 }
 
+
+
+const PUBLIC_LEAD_STATUSES = new Set([
+  "unverified", "qualified", "contacted", "responded", "converted", "not_relevant", "dismissed"
+]);
+
+const LEAD_INTENT_PHRASES = [
+  "looking for", "where can i buy", "where to buy", "anyone selling",
+  "need to order", "recommend a store", "recommend any store",
+  "where can i get", "anyone know where", "any suggestions where",
+  "does anyone know where", "where do you get"
+];
+
+function leadIntentFor(result, category) {
+  const text = String(result.title || "") + " " + String(result.description || "");
+  const lower = text.toLowerCase();
+  const matched = LEAD_INTENT_PHRASES.filter((phrase) => lower.includes(phrase));
+  if (!matched.length) return null;
+
+  const productTerms = category === "clothing"
+    ? ["clothing", "outfit", "dress", "fashion", "bag", "handbag", "wear", "abaya", "jacket", "shoes"]
+    : category === "food"
+      ? ["food", "groceries", "african food", "seasoning", "snack", "pantry", "spice", "ingredient"]
+      : ["clothing", "outfit", "dress", "fashion", "bag", "food", "groceries", "african food", "seasoning", "snack", "pantry"];
+  const matchedProducts = productTerms.filter((term) => lower.includes(term));
+  const strong = matched.some((phrase) => [
+    "looking for", "where can i buy", "where to buy", "anyone selling",
+    "need to order", "where can i get"
+  ].includes(phrase));
+  const score = Math.min(95, (strong ? 55 : 35) + (matchedProducts.length ? 25 : 0) + (result.page_age ? 5 : 0));
+  if (score < 45) return null;
+
+  return {
+    score,
+    phrase: matched[0],
+    reasons: [
+      "Buying-intent wording: “" + matched[0] + "”",
+      ...(matchedProducts.length ? ["Product terms: " + matchedProducts.slice(0, 4).join(", ")] : []),
+      ...(result.page_age ? ["Search index reports freshness: " + result.page_age] : [])
+    ],
+    category: category === "all"
+      ? (matchedProducts.some((term) => ["food", "groceries", "african food", "seasoning", "snack", "pantry"].includes(term)) ? "food" : "clothing")
+      : category
+  };
+}
+
+function canonicalLeadUrl(rawUrl) {
+  try {
+    const url = new URL(rawUrl);
+    if (!["http:", "https:"].includes(url.protocol)) return null;
+    url.hash = "";
+    for (const key of [...url.searchParams.keys()]) {
+      if (/^(utm_|fbclid$|gclid$|igshid$|mc_cid$|mc_eid$|ref$)/i.test(key)) {
+        url.searchParams.delete(key);
+      }
+    }
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+function leadPlatform(hostname) {
+  const host = hostname.toLowerCase().replace(/^www\./, "");
+  if (host === "facebook.com" || host.endsWith(".facebook.com")) return "facebook";
+  if (host === "instagram.com" || host.endsWith(".instagram.com")) return "instagram";
+  if (host === "reddit.com" || host.endsWith(".reddit.com")) return "reddit";
+  return "web";
+}
+
+async function braveWebSearch(query, options) {
+  const url = new URL("https://api.search.brave.com/res/v1/web/search");
+  url.searchParams.set("q", query);
+  url.searchParams.set("count", "10");
+  url.searchParams.set("search_lang", "en");
+  if (options.country && options.country !== "ALL") url.searchParams.set("country", options.country);
+  if (options.freshness) url.searchParams.set("freshness", options.freshness);
+
+  const response = await fetch(url, {
+    headers: {
+      Accept: "application/json",
+      "X-Subscription-Token": process.env.BRAVE_SEARCH_API_KEY
+    },
+    signal: AbortSignal.timeout(15000),
+    redirect: "error"
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(
+      response.status === 401 || response.status === 403
+        ? "The public web search provider rejected its server key."
+        : response.status === 429
+          ? "The public web search request limit has been reached. Try again later."
+          : "The public web search provider is temporarily unavailable."
+    );
+    error.status = response.status;
+    throw error;
+  }
+  return Array.isArray(payload.web?.results) ? payload.web.results : [];
+}
+
+async function handlePublicLeadsList(request, url) {
+  const userId = await authenticate(request);
+  if (!userId) return json(request, { error: "Unauthorized" }, 401);
+  if (!(await requireOwner(userId))) return json(request, { error: "Forbidden" }, 403);
+
+  try {
+    const status = url.searchParams.get("status");
+    const validStatus = status && PUBLIC_LEAD_STATUSES.has(status) ? status : null;
+    const values = [userId];
+    const where = ["owner_id = $1"];
+    if (validStatus) {
+      values.push(validStatus);
+      where.push("status = $" + values.length);
+    }
+    values.push(Math.min(150, Math.max(1, Number(url.searchParams.get("limit") || 100) || 100)));
+    const [leads, totals, platforms, categories] = await Promise.all([
+      pool.query(
+        "SELECT id, title, source_url, canonical_url, snippet, source_domain, source_platform, country_code, market, intent_phrase, product_category, intent_score, intent_reasons, status, notes, discovered_at, published_at, last_seen_at " +
+        "FROM public_leads WHERE " + where.join(" AND ") + " ORDER BY intent_score DESC, discovered_at DESC LIMIT $" + values.length,
+        values
+      ),
+      pool.query(
+        "SELECT count(*)::int AS total, count(*) FILTER (WHERE intent_score >= 70)::int AS high_intent, " +
+        "count(*) FILTER (WHERE status = 'qualified')::int AS qualified, " +
+        "count(*) FILTER (WHERE status IN ('contacted','responded','converted'))::int AS in_progress, " +
+        "count(*) FILTER (WHERE status = 'converted')::int AS converted " +
+        "FROM public_leads WHERE owner_id = $1",
+        [userId]
+      ),
+      pool.query(
+        "SELECT source_platform, count(*)::int AS total FROM public_leads WHERE owner_id = $1 AND status <> 'dismissed' GROUP BY source_platform ORDER BY total DESC LIMIT 5",
+        [userId]
+      ),
+      pool.query(
+        "SELECT product_category, count(*)::int AS total FROM public_leads WHERE owner_id = $1 AND status <> 'dismissed' GROUP BY product_category ORDER BY total DESC LIMIT 5",
+        [userId]
+      )
+    ]);
+    return json(request, {
+      ok: true,
+      providerConfigured: Boolean(process.env.BRAVE_SEARCH_API_KEY),
+      leads: leads.rows,
+      stats: { ...totals.rows[0], platforms: platforms.rows, categories: categories.rows }
+    });
+  } catch (error) {
+    console.error("Public lead list failed", { message: error?.message || "Unknown database error" });
+    return json(request, { error: "Could not load the lead discovery workspace." }, 500);
+  }
+}
+
+async function handlePublicLeadUpdate(request) {
+  const userId = await authenticate(request);
+  if (!userId) return json(request, { error: "Unauthorized" }, 401);
+  if (!(await requireOwner(userId))) return json(request, { error: "Forbidden" }, 403);
+
+  const body = await request.json().catch(() => null);
+  const id = String(body?.id || "");
+  const status = body?.status == null ? null : String(body.status);
+  const notes = body?.notes == null ? null : String(body.notes).trim().slice(0, 1500);
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+    return json(request, { error: "A valid lead ID is required." }, 400);
+  }
+  if (status && !PUBLIC_LEAD_STATUSES.has(status)) {
+    return json(request, { error: "That lead status is not supported." }, 400);
+  }
+  if (!status && notes === null) return json(request, { error: "There is nothing to update." }, 400);
+
+  try {
+    const result = await pool.query(
+      "UPDATE public_leads SET status = COALESCE($1, status), notes = COALESCE($2, notes), updated_at = now() " +
+      "WHERE id = $3 AND owner_id = $4 RETURNING id, status, notes",
+      [status, notes, id, userId]
+    );
+    if (!result.rowCount) return json(request, { error: "Lead not found." }, 404);
+    return json(request, { ok: true, lead: result.rows[0] });
+  } catch (error) {
+    console.error("Public lead update failed", { message: error?.message || "Unknown database error" });
+    return json(request, { error: "Could not update this lead." }, 500);
+  }
+}
+
+async function handlePublicLeadDiscover(request) {
+  const userId = await authenticate(request);
+  if (!userId) return json(request, { error: "Unauthorized" }, 401);
+  if (!(await requireOwner(userId))) return json(request, { error: "Forbidden" }, 403);
+  if (!process.env.BRAVE_SEARCH_API_KEY) {
+    return json(request, {
+      error: "Public web search is not connected yet. Add BRAVE_SEARCH_API_KEY to the production API secrets, then run discovery again.",
+      code: "SEARCH_PROVIDER_NOT_CONFIGURED"
+    }, 503);
+  }
+
+  const body = await request.json().catch(() => ({}));
+  const country = ["US", "CA", "GB", "AU", "NG", "ALL"].includes(String(body?.country || "US").toUpperCase())
+    ? String(body?.country || "US").toUpperCase()
+    : "US";
+  const category = ["clothing", "food", "all"].includes(body?.category) ? body.category : "all";
+  const platform = ["all", "facebook", "instagram", "reddit"].includes(body?.platform) ? body.platform : "all";
+  const freshness = ["pd", "pw", "pm", "py"].includes(body?.freshness) ? body.freshness : "pw";
+  const platformSites = {
+    facebook: [{ key: "facebook", site: "site:facebook.com" }],
+    instagram: [{ key: "instagram", site: "site:instagram.com" }],
+    reddit: [{ key: "reddit", site: "site:reddit.com" }],
+    all: [
+      { key: "facebook", site: "site:facebook.com" },
+      { key: "instagram", site: "site:instagram.com" },
+      { key: "reddit", site: "site:reddit.com" }
+    ]
+  };
+  const categoryTerms = {
+    clothing: "(clothing OR outfit OR outfits OR dress OR dresses OR fashion OR handbag OR bags)",
+    food: '("African food" OR groceries OR seasoning OR snacks OR pantry OR "food items")',
+    all: '((clothing OR outfit OR outfits OR dress OR dresses OR fashion OR handbag OR bags) OR ("African food" OR groceries OR seasoning OR snacks OR pantry))'
+  };
+  const intentTerms = '("looking for" OR "where can I buy" OR "where to buy" OR "anyone selling" OR "need to order" OR "recommend a store" OR "where can I get" OR "anyone know where")';
+  const queries = platformSites[platform].map((source) => ({
+    platform: source.key,
+    query: source.site + " " + intentTerms + " " + categoryTerms[category]
+  }));
+  const run = await pool.query(
+    "INSERT INTO lead_search_runs (owner_id, provider, run_status, filters, query_count, started_at) " +
+    "VALUES ($1, 'brave', 'running', $2::jsonb, $3, now()) RETURNING id",
+    [userId, JSON.stringify({ country, category, platform, freshness }), queries.length]
+  );
+  const runId = run.rows[0].id;
+
+  try {
+    const groups = await Promise.all(queries.map(async (item) => ({
+      ...item,
+      results: await braveWebSearch(item.query, { country, freshness })
+    })));
+    const seen = new Set();
+    let resultsSeen = 0;
+    let saved = 0;
+    let duplicates = 0;
+    const candidates = [];
+
+    for (const group of groups) {
+      for (const result of group.results) {
+        resultsSeen += 1;
+        const canonicalUrl = canonicalLeadUrl(result.url);
+        if (!canonicalUrl || seen.has(canonicalUrl)) continue;
+        seen.add(canonicalUrl);
+        const intent = leadIntentFor(result, category);
+        if (!intent) continue;
+
+        let parsed;
+        try { parsed = new URL(canonicalUrl); } catch { continue; }
+        const domain = parsed.hostname.toLowerCase().replace(/^www\./, "");
+        if (!domain || domain.length > 253) continue;
+        const detectedPlatform = leadPlatform(domain);
+        candidates.push({
+          title: String(result.title || "Public buying-interest discussion").slice(0, 500),
+          sourceUrl: String(result.url).slice(0, 2000),
+          canonicalUrl,
+          snippet: String(result.description || "").slice(0, 1500),
+          domain,
+          sourcePlatform: detectedPlatform === "web" ? group.platform : detectedPlatform,
+          country,
+          market: country === "ALL" ? "Worldwide" : ({ US: "United States", CA: "Canada", GB: "United Kingdom", AU: "Australia", NG: "Nigeria" }[country] || country),
+          intent,
+          searchQuery: group.query,
+          pageAge: result.page_age || null
+        });
+      }
+    }
+
+    for (const lead of candidates) {
+      const inserted = await pool.query(
+        "INSERT INTO public_leads (owner_id, title, source_url, canonical_url, snippet, source_domain, source_platform, country_code, market, intent_phrase, product_category, intent_score, intent_reasons, status, search_query, search_run_id, published_at, discovered_at, last_seen_at) " +
+        "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,'unverified',$14,$15,$16,now(),now()) " +
+        "ON CONFLICT (owner_id, canonical_url) DO UPDATE SET last_seen_at = now(), title = EXCLUDED.title, snippet = EXCLUDED.snippet, updated_at = now() " +
+        "RETURNING (xmax = 0) AS is_new",
+        [
+          userId, lead.title, lead.sourceUrl, lead.canonicalUrl, lead.snippet, lead.domain,
+          lead.sourcePlatform, lead.country, lead.market, lead.intent.phrase, lead.intent.category,
+          lead.intent.score, JSON.stringify(lead.intent.reasons), lead.searchQuery, runId,
+          lead.pageAge && !Number.isNaN(Date.parse(lead.pageAge)) ? new Date(lead.pageAge).toISOString() : null
+        ]
+      );
+      if (inserted.rows[0]?.is_new) saved += 1;
+      else duplicates += 1;
+    }
+
+    await pool.query(
+      "UPDATE lead_search_runs SET run_status = 'completed', results_seen = $1, leads_added = $2, finished_at = now() WHERE id = $3",
+      [resultsSeen, saved, runId]
+    );
+    await pool.query(
+      "INSERT INTO activity_logs (actor_id, action, entity_type, entity_id, summary, metadata) " +
+      "VALUES ($1, 'public_lead_discovery', 'lead_search_run', $2, $3, $4::jsonb)",
+      [userId, runId, "Public web discovery completed: " + saved + " new leads", JSON.stringify({ resultsSeen, saved, duplicates, country, category, platform })]
+    );
+
+    return json(request, {
+      ok: true, provider: "brave", queriesRun: queries.length, resultsSeen,
+      candidatesFound: candidates.length, leadsAdded: saved, duplicates,
+      message: saved ? saved + " new buying-interest prospects were saved for manual review." : "Search completed, but no new matching buying-interest posts were found. Try a broader time range or another category."
+    });
+  } catch (error) {
+    await pool.query(
+      "UPDATE lead_search_runs SET run_status = 'failed', error_message = $1, finished_at = now() WHERE id = $2",
+      [String(error?.message || "Search failed").slice(0, 500), runId]
+    ).catch(() => {});
+    console.error("Public lead discovery failed", { message: error?.message || "Unknown search error", status: error?.status || null });
+    return json(request, { error: error?.message || "Public web discovery failed." }, error?.status === 429 ? 429 : 502);
+  }
+}
+
+
 export default {
   async fetch(request) {
     const url = new URL(request.url);
@@ -1600,6 +1911,18 @@ export default {
 
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: corsHeaders(request) });
+    }
+
+    if (url.pathname === "/api/leads" && request.method === "GET") {
+      return handlePublicLeadsList(request, url);
+    }
+
+    if (url.pathname === "/api/leads/discover" && request.method === "POST") {
+      return handlePublicLeadDiscover(request);
+    }
+
+    if (url.pathname === "/api/leads/update" && request.method === "POST") {
+      return handlePublicLeadUpdate(request);
     }
 
     if (url.pathname === "/api/customer-engagement" && request.method === "GET") {
@@ -1703,7 +2026,7 @@ export default {
           [days]
         ),
         pool.query(
-          "SELECT id, title, description, priority, status, discovered_at FROM opportunities WHERE status NOT IN ('dismissed', 'expired') ORDER BY discovered_at DESC LIMIT 5"
+          "SELECT id, title, snippet AS description, CASE WHEN intent_score >= 70 THEN 'high' WHEN intent_score >= 45 THEN 'medium' ELSE 'low' END AS priority, status, discovered_at FROM public_leads WHERE status NOT IN ('dismissed', 'not_relevant') ORDER BY intent_score DESC, discovered_at DESC LIMIT 5"
         ),
         pool.query(
           "SELECT id, insight_type, title, summary, recommendation, confidence, status, generated_at FROM ai_insights WHERE status NOT IN ('dismissed', 'archived') ORDER BY generated_at DESC LIMIT 5"
