@@ -23,6 +23,40 @@ const VIEW_TITLES = {
 
 const wait = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
 
+function withTimeout(promise, timeoutMs, message) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = window.setTimeout(() => reject(new Error(message)), timeoutMs);
+  });
+  return Promise.race([promise, timeout]).finally(() => window.clearTimeout(timer));
+}
+
+async function fetchJsonWithTimeout(url, options = {}, timeoutMs = 15000) {
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = window.setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  try {
+    const response = await fetch(url, { ...options, signal: controller.signal });
+    const payload = await response.json().catch((error) => {
+      if (timedOut || error?.name === "AbortError") throw error;
+      return {};
+    });
+    if (timedOut) throw new Error("Request timed out.");
+    return { response, payload };
+  } catch (error) {
+    if (timedOut || error?.name === "AbortError") {
+      throw new Error(`The live service did not respond within ${Math.round(timeoutMs / 1000)} seconds. Check the connection and try again.`);
+    }
+    throw error;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 function showToast(message) {
   if (!toast) return;
   toast.textContent = message;
@@ -430,10 +464,14 @@ function renderOverview(payload) {
   setDataState("live", `Live database connected. Figures cover the last ${payload.periodDays} days. No sample figures are being used.`, "LIVE DATA");
 }
 
-async function getSessionToken(maxAttempts = 8) {
+async function getSessionToken(maxAttempts = 4) {
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     try {
-      const token = await getJWTToken();
+      const token = await withTimeout(
+        getJWTToken(),
+        2000,
+        "Your secure sign-in session did not respond in time."
+      );
       if (typeof token === "string" && token.split(".").length === 3) return token;
     } catch (error) {
       console.info("Waiting for the signed API session:", error?.message || "token not ready");
@@ -467,7 +505,7 @@ async function loadOverview(days = currentPeriod, options = {}) {
     let token = await getSessionToken();
     if (!token) throw new Error("Your signed-in session is still preparing its secure API token. Please use Refresh data once, or sign in again.");
 
-    const request = () => fetch(apiUrl + "/api/overview?days=" + encodeURIComponent(String(days)), {
+    const request = () => fetchJsonWithTimeout(apiUrl + "/api/overview?days=" + encodeURIComponent(String(days)), {
       method: "GET",
       headers: {
         Authorization: "Bearer " + token,
@@ -476,12 +514,12 @@ async function loadOverview(days = currentPeriod, options = {}) {
       cache: "no-store"
     });
 
-    let response = await request();
-    if (response.status === 401) {
+    let result = await request();
+    if (result.response.status === 401) {
       token = await getSessionToken(4);
-      if (token) response = await request();
+      if (token) result = await request();
     }
-    const payload = await response.json().catch(() => ({}));
+    const { response, payload } = result;
     if (!response.ok) {
       if (response.status === 403) {
         throw new Error("Your account is signed in but has not been approved as the EMB SPARKLY workspace owner.");
@@ -500,7 +538,11 @@ async function loadOverview(days = currentPeriod, options = {}) {
 }
 
 async function requireSession() {
-  const { data, error } = await auth.getSession();
+  const { data, error } = await withTimeout(
+    auth.getSession(),
+    10000,
+    "The sign-in service did not respond within 10 seconds. Check your connection and try again."
+  );
   if (error || !data?.session) {
     window.location.replace("./login.html");
     return false;
@@ -886,7 +928,7 @@ async function engagementApi(path, method = "GET", body = undefined) {
   if (!apiUrl) throw new Error("The live API address is not configured.");
   const token = await getSessionToken();
   if (!token) throw new Error("Your secure session is not ready. Please sign in again.");
-  const response = await fetch(apiUrl + path, {
+  const { response, payload } = await fetchJsonWithTimeout(apiUrl + path, {
     method,
     headers: {
       Authorization: "Bearer " + token,
@@ -896,7 +938,6 @@ async function engagementApi(path, method = "GET", body = undefined) {
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     cache: "no-store"
   });
-  const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
     const error = new Error(payload.error || "Customer engagement request failed.");
     error.code = payload.code || "";
@@ -1287,5 +1328,7 @@ async function initDashboard() {
 
 initDashboard().catch((error) => {
   console.error("Dashboard initialization failed:", error);
-  showToast(error?.message || "Dashboard could not be initialised.");
+  const message = error?.message || "Dashboard could not be initialised.";
+  setDataState("error", `Dashboard connection failed: ${message}`, "CONNECTION FAILED");
+  showToast(message);
 });
