@@ -356,8 +356,8 @@ async function loadPublicLeads() {
       badge.classList.toggle("is-connected", ready);
     }
     setText("leadSearchMessage", ready
-      ? "Search is connected. Results come from publicly indexed pages only; open each original post and verify it before contacting anyone."
-      : "Lead queue is ready, but live discovery is waiting for the BRAVE_SEARCH_API_KEY server secret. Do not paste the key into this dashboard.");
+      ? "Tavily public search is connected. Basic searches use 1 credit each; open each original result and verify it before contacting anyone."
+      : "Lead queue is ready, but live discovery is waiting for the TAVILY_API_KEY server secret. Do not paste the key into this dashboard.");
   } catch (error) {
     console.error("Lead discovery list could not be loaded:", error);
     setText("leadSearchMessage", error.message || "Lead discovery data could not be loaded.");
