@@ -1047,7 +1047,7 @@ const STOREFRONT_EVENT_NAMES = new Set([
 
 function cleanStorefrontText(value, maxLength = 120) {
   if (typeof value !== "string") return null;
-  const cleaned = value.replace(/[\\u0000-\\u001f\\u007f]/g, "").trim().slice(0, maxLength);
+  const cleaned = value.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, maxLength);
   return cleaned || null;
 }
 
