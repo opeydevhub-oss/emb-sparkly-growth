@@ -1662,35 +1662,68 @@ function leadPlatform(hostname) {
   return "web";
 }
 
-async function braveWebSearch(query, options) {
-  const url = new URL("https://api.search.brave.com/res/v1/web/search");
-  url.searchParams.set("q", query);
-  url.searchParams.set("count", "10");
-  url.searchParams.set("search_lang", "en");
-  if (options.country && options.country !== "ALL") url.searchParams.set("country", options.country);
-  if (options.freshness) url.searchParams.set("freshness", options.freshness);
+async function tavilyWebSearch(query, options) {
+  const countryNames = {
+    US: "united states",
+    CA: "canada",
+    GB: "united kingdom",
+    AU: "australia",
+    NG: "nigeria"
+  };
+  const timeRanges = { pd: "day", pw: "week", pm: "month", py: "year" };
+  const body = {
+    query,
+    search_depth: "basic",
+    topic: "general",
+    max_results: 10,
+    include_published_date: true,
+    include_answer: false,
+    include_raw_content: false,
+    include_images: false,
+    safe_search: true,
+    language: "en"
+  };
+  if (options.country && options.country !== "ALL" && countryNames[options.country]) {
+    body.country = countryNames[options.country];
+  }
+  if (options.freshness && timeRanges[options.freshness]) {
+    body.time_range = timeRanges[options.freshness];
+  }
+  if (Array.isArray(options.includeDomains) && options.includeDomains.length) {
+    body.include_domains = options.includeDomains;
+    body.include_domains_mode = "restrict";
+  }
 
-  const response = await fetch(url, {
+  const response = await fetch("https://api.tavily.com/search", {
+    method: "POST",
     headers: {
       Accept: "application/json",
-      "X-Subscription-Token": process.env.BRAVE_SEARCH_API_KEY
+      "Content-Type": "application/json",
+      Authorization: "Bearer " + process.env.TAVILY_API_KEY
     },
-    signal: AbortSignal.timeout(15000),
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(20000),
     redirect: "error"
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
     const error = new Error(
       response.status === 401 || response.status === 403
-        ? "The public web search provider rejected its server key."
-        : response.status === 429
-          ? "The public web search request limit has been reached. Try again later."
-          : "The public web search provider is temporarily unavailable."
+        ? "Tavily rejected the server key. Check the TAVILY_API_KEY repository secret."
+        : response.status === 429 || response.status === 432
+          ? "The free search allowance or rate limit has been reached. Check Tavily usage and try again after the limit resets."
+          : "Tavily public web search is temporarily unavailable."
     );
     error.status = response.status;
     throw error;
   }
-  return Array.isArray(payload.web?.results) ? payload.web.results : [];
+  return (Array.isArray(payload.results) ? payload.results : []).map((item) => ({
+    title: item.title || "",
+    url: item.url || "",
+    description: item.content || "",
+    page_age: item.published_date || null,
+    search_score: Number(item.score || 0)
+  }));
 }
 
 async function handlePublicLeadsList(request, url) {
@@ -1733,7 +1766,7 @@ async function handlePublicLeadsList(request, url) {
     ]);
     return json(request, {
       ok: true,
-      providerConfigured: Boolean(process.env.BRAVE_SEARCH_API_KEY),
+      providerConfigured: Boolean(process.env.TAVILY_API_KEY),
       leads: leads.rows,
       stats: { ...totals.rows[0], platforms: platforms.rows, categories: categories.rows }
     });
@@ -1778,9 +1811,9 @@ async function handlePublicLeadDiscover(request) {
   const userId = await authenticate(request);
   if (!userId) return json(request, { error: "Unauthorized" }, 401);
   if (!(await requireOwner(userId))) return json(request, { error: "Forbidden" }, 403);
-  if (!process.env.BRAVE_SEARCH_API_KEY) {
+  if (!process.env.TAVILY_API_KEY) {
     return json(request, {
-      error: "Public web search is not connected yet. Add BRAVE_SEARCH_API_KEY to the production API secrets, then run discovery again.",
+      error: "Public web search is not connected yet. Add TAVILY_API_KEY to the production API secrets, then run discovery again.",
       code: "SEARCH_PROVIDER_NOT_CONFIGURED"
     }, 503);
   }
@@ -1793,15 +1826,15 @@ async function handlePublicLeadDiscover(request) {
   const platform = ["all", "facebook", "instagram", "reddit", "web"].includes(body?.platform) ? body.platform : "all";
   const freshness = ["pd", "pw", "pm", "py"].includes(body?.freshness) ? body.freshness : "pw";
   const platformSites = {
-    facebook: [{ key: "facebook", site: "site:facebook.com" }],
-    instagram: [{ key: "instagram", site: "site:instagram.com" }],
-    reddit: [{ key: "reddit", site: "site:reddit.com" }],
-    web: [{ key: "web", site: "" }],
+    facebook: [{ key: "facebook", site: "site:facebook.com", domains: ["facebook.com"] }],
+    instagram: [{ key: "instagram", site: "site:instagram.com", domains: ["instagram.com"] }],
+    reddit: [{ key: "reddit", site: "site:reddit.com", domains: ["reddit.com"] }],
+    web: [{ key: "web", site: "", domains: [] }],
     all: [
-      { key: "facebook", site: "site:facebook.com" },
-      { key: "instagram", site: "site:instagram.com" },
-      { key: "reddit", site: "site:reddit.com" },
-      { key: "web", site: "" }
+      { key: "facebook", site: "site:facebook.com", domains: ["facebook.com"] },
+      { key: "instagram", site: "site:instagram.com", domains: ["instagram.com"] },
+      { key: "reddit", site: "site:reddit.com", domains: ["reddit.com"] },
+      { key: "web", site: "", domains: [] }
     ]
   };
   const categoryTerms = {
@@ -1812,11 +1845,12 @@ async function handlePublicLeadDiscover(request) {
   const intentTerms = '("looking for" OR "where can I buy" OR "where to buy" OR "where can I find" OR "where to get" OR "anyone selling" OR "who sells" OR "need to order" OR "recommend a store" OR "recommend any store" OR "looking for recommendations" OR "where can I get" OR "anyone know where" OR "any suggestions where" OR "does anyone know where" OR "where do you get")';
   const queries = platformSites[platform].map((source) => ({
     platform: source.key,
+    domains: source.domains,
     query: [source.site, intentTerms, categoryTerms[category]].filter(Boolean).join(" ")
   }));
   const run = await pool.query(
     "INSERT INTO lead_search_runs (owner_id, provider, run_status, filters, query_count, started_at) " +
-    "VALUES ($1, 'brave', 'running', $2::jsonb, $3, now()) RETURNING id",
+    "VALUES ($1, 'tavily', 'running', $2::jsonb, $3, now()) RETURNING id",
     [userId, JSON.stringify({ country, category, platform, freshness }), queries.length]
   );
   const runId = run.rows[0].id;
@@ -1824,7 +1858,7 @@ async function handlePublicLeadDiscover(request) {
   try {
     const groups = await Promise.all(queries.map(async (item) => ({
       ...item,
-      results: await braveWebSearch(item.query, { country, freshness })
+      results: await tavilyWebSearch(item.query, { country, freshness, includeDomains: item.domains })
     })));
     const seen = new Set();
     let resultsSeen = 0;
@@ -1890,7 +1924,7 @@ async function handlePublicLeadDiscover(request) {
     );
 
     return json(request, {
-      ok: true, provider: "brave", queriesRun: queries.length, resultsSeen,
+      ok: true, provider: "tavily", queriesRun: queries.length, resultsSeen,
       candidatesFound: candidates.length, leadsAdded: saved, duplicates,
       message: saved ? saved + " new buying-interest prospects were saved for manual review." : "Search completed, but no new matching buying-interest posts were found. Try a broader time range or another category."
     });
