@@ -35,7 +35,15 @@ jobs:
                 allowMethods: response.headers.get("access-control-allow-methods"),
                 allowHeaders: response.headers.get("access-control-allow-headers"),
                 exposeHeaders: response.headers.get("access-control-expose-headers"),
-                bodyPreview: body.slice(0, 120)
+              }));
+              if (label === "GET protected Growth API" && ![401, 403].includes(response.status)) {
+                console.error("Expected the protected API to reject an unauthenticated request.");
+                process.exitCode = 1;
+              }
+              if (label === "GET protected Growth API" && response.headers.get("access-control-allow-origin") !== origin) {
+                console.error("Growth API CORS does not allow the production dashboard origin.");
+                process.exitCode = 1;
+              }
               }));
             } catch (error) {
               console.log(JSON.stringify({
@@ -80,7 +88,7 @@ jobs:
               Accept: "application/json"
             }
           });
-          await probe("GET protected Growth API", process.env.GROWTH_API_URL.replace(/\\/+$/, "") + "/api/overview?days=30", {
+          await probe("GET protected Growth API", process.env.GROWTH_API_URL.replace(/\/+$/, "") + "/api/overview?days=30", {
             method: "GET",
             headers: { Origin: origin, Accept: "application/json" }
           });
