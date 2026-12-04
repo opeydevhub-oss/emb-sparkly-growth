@@ -12,10 +12,9 @@ A private, mobile-first growth workspace for EMB SPARKLY. The platform is intend
 - [x] Historical order import and automatic future order/status synchronisation from Supabase
 - [x] Customer engagement inbox for manually recorded enquiries
 - [ ] Automated customer-lead capture from the storefront, Meta messages and campaign forms
-- [x] Customer reply drafts enter the existing approval queue
 - [ ] Direct Instagram, Facebook Messenger and WhatsApp messaging permissions and sending
 - [ ] Automatic enquiry ingestion from social messaging channels
-- [ ] Prospect discovery and lead scoring
+- [x] Public-web prospect discovery API and lead pipeline (requires a Brave Search API key)
 - [ ] Campaign creation, attribution and performance reporting
 - [ ] Broader AI growth analysis and approved action workflows
 - [ ] PWA install and offline shell verification
@@ -27,7 +26,7 @@ The dashboard uses connected production data for the integrations that are live.
 
 Customer enquiries can currently be recorded manually in the private workspace. The social media manager handles replies directly in the original channel. The existing Meta integration is read-only: it imports Facebook and Instagram insights but does not ingest messages, publish content or manage advertising.
 
-Automated lead intake requires an approved source such as a consent-based storefront form, Meta lead forms or authorised messaging webhooks. The current dashboard does not yet have a working lead-discovery or lead-ingestion engine.
+The Lead discovery workspace searches a licensed public web index for publicly indexed pages matching explicit buying-interest language. It targets public Facebook, Instagram and Reddit search results, saves source links and snippets, scores likely intent, deduplicates URLs and supports manual qualification, contact tracking and conversion stages. Live discovery requires `BRAVE_SEARCH_API_KEY` to be configured as a production API secret. Results remain unverified until a person opens the original page and checks the context. The service does not read private posts or hidden comments, harvest personal contact details, or send outreach messages.
 
 ## Product principles
 
@@ -45,7 +44,8 @@ Automated lead intake requires an approved source such as a consent-based storef
 - Database: Neon PostgreSQL.
 - Store backend: existing Supabase order database, synchronised to Neon through an authenticated server-side endpoint.
 - Backend: authenticated Neon Function.
-- AI: not required for customer replies. Growth recommendations should be evidence-based and should not be presented as leads unless a real source supports them.
+- Search: Brave Search API for licensed public-web discovery. Search results are candidate signals; human review is required before contact.
+- AI: not required for lead scoring or customer replies. Growth recommendations should be evidence-based.
 - Integrations: read-only Meta insights, Google Search Console, storefront events and store orders.
 - Hosting: GitHub Pages for the dashboard and Neon Functions for the API.
 - Domain target: `growth.embsparkly.com`.
