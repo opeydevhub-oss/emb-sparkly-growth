@@ -478,7 +478,7 @@ async function getSessionToken(maxAttempts = 4) {
     try {
       const token = await withTimeout(
         getJWTToken(),
-        2500,
+        10000,
         "Your secure sign-in session did not respond in time."
       );
       if (isJwt(token)) {
@@ -565,7 +565,8 @@ async function requireSession() {
   const accessToken = data.session.access_token;
   sessionJwt = isJwt(accessToken) ? accessToken : null;
 
-  const userName = data.session.user?.name || data.session.user?.email || "Account";
+  const signedInUser = data.user || data.session.user || {};
+  const userName = signedInUser.name || signedInUser.email || "EMB SPARKLY";
   const accountName = document.querySelector(".profile-row strong");
   if (accountName) accountName.textContent = userName;
   return true;
