@@ -25,6 +25,7 @@
       <nav class="main-nav">
         <a class="nav-link active" href="#overview" data-view-link="overview"><span class="nav-icon">⌂</span> Overview</a>
         <a class="nav-link" href="#opportunities" data-view-link="opportunities"><span class="nav-icon">✦</span> Opportunities <span class="nav-count" id="opportunityCount">0</span></a>
+        <a class="nav-link" href="#engagement" data-view-link="engagement"><span class="nav-icon">✉</span> Customer engagement <span class="nav-count" id="engagementCount">0</span></a>
         <a class="nav-link" href="#campaigns" data-view-link="campaigns"><span class="nav-icon">◫</span> Campaigns</a>
         <a class="nav-link" href="#website" data-view-link="website"><span class="nav-icon">◎</span> Website intelligence</a>
         <a class="nav-link" href="#search" data-view-link="search"><span class="nav-icon">⌕</span> Search intelligence</a>
@@ -129,6 +130,78 @@
           <article class="panel page-panel"><div class="panel-heading"><div><h3>Priority opportunities</h3><p>Review each item and decide what deserves attention.</p></div></div><div class="opportunity-list" id="opportunityContent"><div class="empty-list"><div class="empty-list-icon">✧</div><div><strong>Loading opportunities</strong><p>Connecting to your workspace.</p></div></div></div></article>
         </section>
 
+
+        <section class="workspace-view" id="engagement" data-view="engagement" hidden aria-labelledby="engagementTitle">
+          <div class="view-heading">
+            <div>
+              <div class="eyebrow">CUSTOMER RELATIONSHIPS</div>
+              <h1 id="engagementTitle">Customer engagement</h1>
+              <p>Capture enquiries, prepare personalised replies and review them before any message is sent.</p>
+            </div>
+            <span class="view-count" id="engagementPageCount">0 conversations</span>
+          </div>
+
+          <article class="panel enquiry-capture-panel">
+            <div class="panel-heading">
+              <div><h3>Record a customer enquiry</h3><p>Until messaging permissions are connected, add an enquiry here after receiving it on a social channel or your website.</p></div>
+              <span class="feature-state">MANUAL INTAKE</span>
+            </div>
+            <form id="enquiryForm" class="enquiry-form">
+              <div class="enquiry-form-grid">
+                <label>Channel
+                  <select name="channel" required>
+                    <option value="instagram">Instagram DM</option>
+                    <option value="facebook">Facebook Messenger</option>
+                    <option value="whatsapp">WhatsApp</option>
+                    <option value="website">Website</option>
+                    <option value="email">Email</option>
+                    <option value="other">Other</option>
+                  </select>
+                </label>
+                <label>Customer name <span>(optional)</span>
+                  <input name="contact_name" type="text" maxlength="100" placeholder="Name as provided">
+                </label>
+                <label>Handle or username <span>(optional)</span>
+                  <input name="contact_handle" type="text" maxlength="160" placeholder="@username">
+                </label>
+                <label>Subject <span>(optional)</span>
+                  <input name="subject" type="text" maxlength="180" placeholder="Product, order or general question">
+                </label>
+              </div>
+              <label>Customer's message
+                <textarea name="message" rows="3" maxlength="4000" required placeholder="Paste or type the customer's enquiry…"></textarea>
+              </label>
+              <div class="enquiry-form-actions">
+                <span class="form-note">Only enter information needed to handle the enquiry. Do not add card details, passwords or one-time codes.</span>
+                <button class="button button-primary" id="saveEnquiryButton" type="submit">＋ Save enquiry</button>
+              </div>
+            </form>
+          </article>
+
+          <div class="engagement-layout">
+            <article class="panel engagement-inbox-panel">
+              <div class="panel-heading">
+                <div><h3>Inbox</h3><p id="inboxSummary">Your recorded enquiries will appear here.</p></div>
+                <span class="feature-state" id="aiDraftAvailability">Checking AI…</span>
+              </div>
+              <div class="conversation-list" id="conversationList">
+                <div class="detail-empty"><strong>No enquiries recorded yet</strong><p>Add an enquiry above to start a customer conversation.</p></div>
+              </div>
+            </article>
+
+            <article class="panel engagement-thread-panel">
+              <div class="panel-heading">
+                <div><h3 id="threadTitle">Conversation</h3><p id="threadSubtitle">Select an enquiry from your inbox.</p></div>
+                <button class="button button-primary" id="draftReplyButton" type="button" disabled>✦ Draft AI reply</button>
+              </div>
+              <div class="conversation-thread" id="conversationThread">
+                <div class="detail-empty"><strong>No conversation selected</strong><p>Choose a recorded enquiry to review its message history and prepare a reply.</p></div>
+              </div>
+              <p class="engagement-safety-note">AI replies are drafts only. Approving a reply records your review; it does not send a DM. Sending requires separately authorised Instagram, Facebook or WhatsApp messaging access.</p>
+            </article>
+          </div>
+        </section>
+
         <section class="workspace-view" id="campaigns" data-view="campaigns" hidden aria-labelledby="campaignsTitle">
           <div class="view-heading"><div><div class="eyebrow">MARKETING WORKSPACE</div><h1 id="campaignsTitle">Campaigns</h1><p>Plan promotions and keep campaign activity organised.</p></div><span class="view-count">WORKSPACE</span></div>
           <div class="campaign-intro panel"><div class="campaign-icon">◫</div><div><h3>Your campaign desk</h3><p>This area is ready for campaign planning. Campaign creation, scheduling and performance tracking have not yet been connected to the live backend, so no campaign records are being shown as real.</p><button class="button button-primary view-action" type="button" data-view-link="connections">Connect business sources</button></div></div>
@@ -164,7 +237,7 @@
         <section class="workspace-view" id="approvals" data-view="approvals" hidden aria-labelledby="approvalsTitle">
           <div class="view-heading"><div><div class="eyebrow">OWNER CONTROL</div><h1 id="approvalsTitle">Approvals</h1><p>Keep publishing, messaging and spending decisions under your control.</p></div><span class="view-count" id="approvalsPageCount">0 pending</span></div>
           <article class="panel approval-workspace"><div class="approval-icon">✓</div><div><h3>Manual approval is enabled</h3><p>The workspace is designed so recommendations and campaign drafts require your approval before anything is published, sent or spent.</p><p id="approvalDetail">Checking pending approvals…</p></div></article>
-          <article class="panel page-panel"><div class="detail-empty"><strong>Approval request details are not available in this dashboard view yet</strong><p>The API currently reports the number of pending approvals, but does not yet return the individual request records.</p></div></article>
+          <article class="panel page-panel"><div class="panel-heading"><div><h3>Pending customer replies</h3><p>Review AI-prepared replies. Approving records your review; it does not send a message.</p></div><span class="view-count" id="engagementPendingReplyCount">0 awaiting review</span></div><div class="approval-queue" id="approvalQueueContent"><div class="detail-empty"><strong>No customer replies awaiting review</strong><p>AI-generated replies will appear here after an enquiry is recorded.</p></div></div></article>
         </section>
 
         <section class="workspace-view" id="connections" data-view="connections" hidden aria-labelledby="connectionsTitle">
@@ -173,11 +246,11 @@
             <div class="source-grid">
               <div class="source-item meta-source"><div class="source-logo meta-logo">M</div><div><strong>Meta</strong><small>Facebook Page and Instagram insights</small></div><span class="source-state" data-provider="meta">Checking…</span><button type="button" class="source-connect" id="connectMetaButton">Connect with Meta</button></div>
               <div class="source-item"><div class="source-logo google-logo">G</div><div><strong>Google Search Console</strong><small>Search visibility and queries</small></div><span class="source-state" data-provider="google_search_console">Not connected</span><button type="button" class="source-connect" id="connectGoogleSearchButton">Connect Google Search Console</button></div>
-              <div class="source-item"><div class="source-logo store-logo">E</div><div><strong>EMB SPARKLY Store</strong><small>Website activity; order sync pending</small></div><span class="source-state" data-provider="storefront">Not connected</span><button type="button" class="source-connect secondary-connect" id="storefrontStatusButton" disabled>Tracking installs with storefront</button></div>
+              <div class="source-item"><div class="source-logo store-logo">E</div><div><strong>EMB SPARKLY Store</strong><small>Website activity and automatic order sync</small></div><span class="source-state" data-provider="storefront">Not connected</span><button type="button" class="source-connect secondary-connect" id="storefrontStatusButton" disabled>Tracking installs with storefront</button></div>
             </div>
             <p class="connection-action-message" id="connectionActionMessage" role="status" aria-live="polite"></p>
           </article>
-          <div class="integration-note"><strong>Meta access is read-only.</strong> This connection is for Facebook Page and Instagram account insights. It does not request publishing, messaging or advertising access. <strong>Storefront tracking:</strong> this first setup records page and shopping interactions without customer form or payment details. Order records are not synced yet.</div>
+          <div class="integration-note"><strong>Meta access is read-only.</strong> This connection provides Facebook Page and Instagram insights; it does not grant publishing, messaging or advertising access. <strong>Storefront tracking and order sync:</strong> website shopping events and future order updates now feed the Growth workspace without copying customer contact details or payment information.</div>
         </section>
 
         <footer class="footer"><span>© 2026 EMB SPARKLY Growth Intelligence</span><span>Private business workspace <i></i> Built for clarity</span></footer>
