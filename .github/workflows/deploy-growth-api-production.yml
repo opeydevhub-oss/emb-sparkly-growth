@@ -63,8 +63,12 @@ jobs:
           GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
           GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
           SUPABASE_ORDER_SYNC_SECRET: ${{ secrets.SUPABASE_ORDER_SYNC_SECRET }}
+          BRAVE_SEARCH_API_KEY: ${{ secrets.BRAVE_SEARCH_API_KEY }}
         run: |
           ARGS=(--env "META_APP_SECRET=$META_APP_SECRET" --env "SUPABASE_ORDER_SYNC_SECRET=$SUPABASE_ORDER_SYNC_SECRET")
+          if [ -n "$BRAVE_SEARCH_API_KEY" ]; then
+            ARGS+=(--env "BRAVE_SEARCH_API_KEY=$BRAVE_SEARCH_API_KEY")
+          fi
           if [ -n "$GOOGLE_OAUTH_CLIENT_ID" ]; then
             ARGS+=(--env "GOOGLE_OAUTH_CLIENT_ID=$GOOGLE_OAUTH_CLIENT_ID")
           fi
@@ -155,6 +159,16 @@ jobs:
           });
           console.log("Google start without credentials:", googleStartWithoutLogin.status);
           if (googleStartWithoutLogin.status !== 401) process.exit(1);
+
+          const leadsGet = await fetch(base + "/api/leads", { headers: { Origin: origin } });
+          console.log("Lead discovery without credentials:", leadsGet.status);
+          if (leadsGet.status !== 401) process.exit(1);
+
+          const leadsDiscover = await fetch(base + "/api/leads/discover", {
+            method: "POST", headers: { Origin: origin, "Content-Type": "application/json" }, body: "{}"
+          });
+          console.log("Lead discovery POST without credentials:", leadsDiscover.status);
+          if (leadsDiscover.status !== 401) process.exit(1);
 
           const engagementGet = await fetch(base + "/api/customer-engagement", {
             headers: { Origin: origin }
