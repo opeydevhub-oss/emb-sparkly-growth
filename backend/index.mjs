@@ -33,12 +33,14 @@ const GOOGLE_TARGET_SITE_URL =
   process.env.GOOGLE_SEARCH_CONSOLE_SITE_URL || "https://embsparkly.com/";
 const jwks = createRemoteJWKSet(new URL(process.env.NEON_AUTH_JWKS_URL));
 const issuer = new URL(process.env.NEON_AUTH_BASE_URL).origin;
-const allowedOrigins = new Set(
-  (process.env.APP_ORIGINS || "https://opeydevhub-oss.github.io")
+const allowedOrigins = new Set([
+  ...(process.env.APP_ORIGINS || "https://opeydevhub-oss.github.io")
     .split(",")
     .map((origin) => origin.trim())
-    .filter(Boolean)
-);
+    .filter(Boolean),
+  "https://embsparkly.com",
+  "https://www.embsparkly.com"
+]);
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   max: 3,
@@ -1032,6 +1034,97 @@ async function handleMetaInsightsSync(request) {
   }
 }
 
+const STOREFRONT_ORIGINS = new Set([
+  "https://embsparkly.com",
+  "https://www.embsparkly.com"
+]);
+const STOREFRONT_EVENT_NAMES = new Set([
+  "page_view",
+  "product_view",
+  "add_to_cart",
+  "checkout_start"
+]);
+
+function cleanStorefrontText(value, maxLength = 120) {
+  if (typeof value !== "string") return null;
+  const cleaned = value.replace(/[\\u0000-\\u001f\\u007f]/g, "").trim().slice(0, maxLength);
+  return cleaned || null;
+}
+
+async function handlePublicStorefrontEvent(request) {
+  const origin = request.headers.get("origin") || "";
+  if (!STOREFRONT_ORIGINS.has(origin)) {
+    return json(request, { error: "Unapproved storefront origin" }, 403);
+  }
+
+  const rawBody = await request.text();
+  if (rawBody.length > 8192) {
+    return json(request, { error: "Event payload is too large" }, 413);
+  }
+
+  let body;
+  try {
+    body = JSON.parse(rawBody);
+  } catch {
+    return json(request, { error: "Invalid event payload" }, 400);
+  }
+
+  const eventKey = cleanStorefrontText(body?.event_key, 80);
+  const eventName = cleanStorefrontText(body?.event_name, 40);
+  const pagePath = cleanStorefrontText(body?.page_path, 240);
+  if (
+    !eventKey ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(eventKey) ||
+    !STOREFRONT_EVENT_NAMES.has(eventName) ||
+    !pagePath ||
+    !pagePath.startsWith("/") ||
+    pagePath.startsWith("//") ||
+    pagePath.includes("?") ||
+    pagePath.includes("#")
+  ) {
+    return json(request, { error: "Invalid storefront event fields" }, 400);
+  }
+
+  const referrerHost = cleanStorefrontText(body?.referrer_host, 253);
+  const safeReferrerHost = referrerHost && /^[a-z0-9.-]+$/i.test(referrerHost)
+    ? referrerHost.toLowerCase()
+    : null;
+  const source = cleanStorefrontText(body?.source, 100);
+  const medium = cleanStorefrontText(body?.medium, 100);
+  const campaign = cleanStorefrontText(body?.campaign, 120);
+  const device = ["mobile", "tablet", "desktop"].includes(body?.device_category)
+    ? body.device_category
+    : null;
+
+  try {
+    const inserted = await pool.query(
+      "INSERT INTO website_events (event_key, event_name, page_path, referrer_host, source, medium, campaign, device_category, occurred_at, properties) " +
+      "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now(), '{}'::jsonb) " +
+      "ON CONFLICT (event_key) DO NOTHING RETURNING id",
+      [eventKey, eventName, pagePath, safeReferrerHost, source, medium, campaign, device]
+    );
+
+    await pool.query(
+      "INSERT INTO connected_accounts (provider, account_label, external_account_id, status, last_synced_at, metadata) " +
+      "VALUES ('storefront', 'EMB SPARKLY Store', 'https://embsparkly.com/', 'connected', now(), " +
+      "'{\"source\":\"first_party_storefront_tracker\",\"events_enabled\":true,\"orders_sync\":\"pending\"}'::jsonb) " +
+      "ON CONFLICT (provider, external_account_id) DO UPDATE SET status = 'connected', last_synced_at = now(), " +
+      "last_error = NULL, metadata = connected_accounts.metadata || EXCLUDED.metadata, updated_at = now()"
+    );
+
+    return json(request, {
+      ok: true,
+      accepted: inserted.rowCount === 1,
+      duplicate: inserted.rowCount === 0
+    }, 202);
+  } catch (error) {
+    console.error("Storefront event ingestion failed", {
+      message: error?.message || "Unknown database error"
+    });
+    return json(request, { error: "Storefront event could not be recorded" }, 500);
+  }
+}
+
 export default {
   async fetch(request) {
     const url = new URL(request.url);
@@ -1043,6 +1136,10 @@ export default {
 
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: corsHeaders(request) });
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/storefront/events") {
+      return handlePublicStorefrontEvent(request);
     }
 
     if (request.method === "GET" && url.pathname === "/health") {
