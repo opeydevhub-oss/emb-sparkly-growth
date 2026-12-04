@@ -1787,16 +1787,18 @@ async function handlePublicLeadDiscover(request) {
     ? String(body?.country || "US").toUpperCase()
     : "US";
   const category = ["clothing", "food", "all"].includes(body?.category) ? body.category : "all";
-  const platform = ["all", "facebook", "instagram", "reddit"].includes(body?.platform) ? body.platform : "all";
+  const platform = ["all", "facebook", "instagram", "reddit", "web"].includes(body?.platform) ? body.platform : "all";
   const freshness = ["pd", "pw", "pm", "py"].includes(body?.freshness) ? body.freshness : "pw";
   const platformSites = {
     facebook: [{ key: "facebook", site: "site:facebook.com" }],
     instagram: [{ key: "instagram", site: "site:instagram.com" }],
     reddit: [{ key: "reddit", site: "site:reddit.com" }],
+    web: [{ key: "web", site: "" }],
     all: [
       { key: "facebook", site: "site:facebook.com" },
       { key: "instagram", site: "site:instagram.com" },
-      { key: "reddit", site: "site:reddit.com" }
+      { key: "reddit", site: "site:reddit.com" },
+      { key: "web", site: "" }
     ]
   };
   const categoryTerms = {
@@ -1807,7 +1809,7 @@ async function handlePublicLeadDiscover(request) {
   const intentTerms = '("looking for" OR "where can I buy" OR "where to buy" OR "anyone selling" OR "need to order" OR "recommend a store" OR "where can I get" OR "anyone know where")';
   const queries = platformSites[platform].map((source) => ({
     platform: source.key,
-    query: source.site + " " + intentTerms + " " + categoryTerms[category]
+    query: [source.site, intentTerms, categoryTerms[category]].filter(Boolean).join(" ")
   }));
   const run = await pool.query(
     "INSERT INTO lead_search_runs (owner_id, provider, run_status, filters, query_count, started_at) " +
