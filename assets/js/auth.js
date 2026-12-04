@@ -32,7 +32,7 @@ export async function getJWTToken() {
     }
 
     if (!response.ok) {
-      throw new Error(payload.message || payload.error || \`Neon Auth token request failed (\${response.status}).\`);
+      throw new Error(payload.message || payload.error || "Neon Auth token request failed (" + response.status + ").");
     }
 
     const token = payload?.token;
