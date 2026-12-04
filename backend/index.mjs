@@ -1,4 +1,4 @@
-import { createHash, randomBytes, createCipheriv, createDecipheriv } from "node:crypto";
+import { createHash, randomBytes, createCipheriv, createDecipheriv, timingSafeEqual } from "node:crypto";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import pg from "pg";
 import { attachDatabasePool } from "@neon/functions";
@@ -1051,6 +1051,131 @@ function cleanStorefrontText(value, maxLength = 120) {
   return cleaned || null;
 }
 
+
+const SUPABASE_ORDER_SYNC_SECRET = process.env.SUPABASE_ORDER_SYNC_SECRET || "";
+
+function safeSecretMatch(candidate, expected) {
+  if (!candidate || !expected) return false;
+  const candidateBytes = Buffer.from(candidate, "utf8");
+  const expectedBytes = Buffer.from(expected, "utf8");
+  return candidateBytes.length === expectedBytes.length &&
+    timingSafeEqual(candidateBytes, expectedBytes);
+}
+
+async function handleSupabaseOrderSync(request) {
+  if (!SUPABASE_ORDER_SYNC_SECRET) {
+    return json(request, { error: "Order sync is not configured" }, 503);
+  }
+  const authorization = request.headers.get("authorization") || "";
+  const suppliedSecret = authorization.toLowerCase().startsWith("bearer ")
+    ? authorization.slice(7).trim()
+    : "";
+  if (!safeSecretMatch(suppliedSecret, SUPABASE_ORDER_SYNC_SECRET)) {
+    return json(request, { error: "Unauthorized" }, 401);
+  }
+
+  const rawBody = await request.text();
+  if (rawBody.length > 65536) {
+    return json(request, { error: "Order payload is too large" }, 413);
+  }
+
+  let body;
+  try {
+    body = JSON.parse(rawBody);
+  } catch {
+    return json(request, { error: "Invalid JSON payload" }, 400);
+  }
+
+  const order = body?.order;
+  const items = body?.items;
+  const externalOrderId = typeof order?.id === "string" ? order.id.trim() : "";
+  const status = typeof order?.status === "string" ? order.status.trim().toLowerCase() : "";
+  const paymentStatus = typeof order?.payment_status === "string"
+    ? order.payment_status.trim().toLowerCase()
+    : "";
+  const total = Number(order?.total);
+  const orderedAt = typeof order?.created_at === "string" ? new Date(order.created_at) : null;
+
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(externalOrderId) ||
+    !status || status.length > 40 ||
+    !paymentStatus || paymentStatus.length > 40 ||
+    !Number.isFinite(total) || total < 0 ||
+    !orderedAt || !Number.isFinite(orderedAt.getTime()) ||
+    !Array.isArray(items) || items.length > 100
+  ) {
+    return json(request, { error: "Invalid order fields" }, 400);
+  }
+
+  const safeItems = [];
+  for (const item of items) {
+    const name = typeof item?.name === "string" ? item.name.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 250) : "";
+    const quantity = Number(item?.quantity);
+    const unitPrice = Number(item?.price);
+    if (!name || !Number.isInteger(quantity) || quantity < 1 || quantity > 20 ||
+        !Number.isFinite(unitPrice) || unitPrice < 0) {
+      return json(request, { error: "Invalid order item fields" }, 400);
+    }
+    safeItems.push({ name, quantity, unitPrice, lineTotal: Number((unitPrice * quantity).toFixed(2)) });
+  }
+
+  const mappedStatus = status === "delivered" ? "completed" : status;
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const savedOrder = await client.query(
+      "INSERT INTO orders (external_order_id, order_status, payment_status, total, currency, ordered_at, source, metadata, updated_at) " +
+      "VALUES ($1, $2, $3, $4, 'USD', $5, 'supabase', $6::jsonb, now()) " +
+      "ON CONFLICT (external_order_id) DO UPDATE SET " +
+      "order_status = EXCLUDED.order_status, payment_status = EXCLUDED.payment_status, " +
+      "total = EXCLUDED.total, currency = EXCLUDED.currency, ordered_at = EXCLUDED.ordered_at, " +
+      "source = 'supabase', metadata = orders.metadata || EXCLUDED.metadata, updated_at = now() " +
+      "RETURNING id",
+      [
+        externalOrderId,
+        mappedStatus,
+        paymentStatus,
+        total,
+        orderedAt.toISOString(),
+        JSON.stringify({ source_project: "embsparkly_supabase", automatic_sync: true, source_status: status })
+      ]
+    );
+    const growthOrderId = savedOrder.rows[0].id;
+    await client.query("DELETE FROM order_items WHERE order_id = $1", [growthOrderId]);
+    for (const item of safeItems) {
+      await client.query(
+        "INSERT INTO order_items (order_id, product_name, quantity, unit_price, line_total, created_at) " +
+        "VALUES ($1, $2, $3, $4, $5, now())",
+        [growthOrderId, item.name, item.quantity, item.unitPrice, item.lineTotal]
+      );
+    }
+    await client.query("COMMIT");
+
+    await pool.query(
+      "UPDATE connected_accounts SET last_synced_at = now(), last_error = NULL, " +
+      "metadata = metadata || $1::jsonb, updated_at = now() " +
+      "WHERE provider = 'storefront' AND external_account_id = 'https://embsparkly.com/'",
+      [JSON.stringify({ orders_sync: "connected", orders_sync_last_at: new Date().toISOString() })]
+    );
+
+    return json(request, {
+      ok: true,
+      synced: true,
+      duplicateSafe: true,
+      items: safeItems.length
+    }, 200);
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    console.error("Supabase order sync failed", {
+      code: error?.code || "UNKNOWN",
+      message: error?.message || "Database error"
+    });
+    return json(request, { error: "Order could not be synced" }, 500);
+  } finally {
+    client.release();
+  }
+}
+
 async function handlePublicStorefrontEvent(request) {
   const origin = request.headers.get("origin") || "";
   if (!STOREFRONT_ORIGINS.has(origin)) {
@@ -1136,6 +1261,10 @@ export default {
 
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: corsHeaders(request) });
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/integrations/supabase/orders") {
+      return handleSupabaseOrderSync(request);
     }
 
     if (request.method === "POST" && url.pathname === "/api/storefront/events") {
