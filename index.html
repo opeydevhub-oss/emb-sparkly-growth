@@ -173,11 +173,11 @@
             <div class="source-grid">
               <div class="source-item meta-source"><div class="source-logo meta-logo">M</div><div><strong>Meta</strong><small>Facebook Page and Instagram insights</small></div><span class="source-state" data-provider="meta">Checking…</span><button type="button" class="source-connect" id="connectMetaButton">Connect with Meta</button></div>
               <div class="source-item"><div class="source-logo google-logo">G</div><div><strong>Google Search Console</strong><small>Search visibility and queries</small></div><span class="source-state" data-provider="google_search_console">Not connected</span><button type="button" class="source-connect" id="connectGoogleSearchButton">Connect Google Search Console</button></div>
-              <div class="source-item"><div class="source-logo store-logo">E</div><div><strong>EMB SPARKLY Store</strong><small>Website events and order data</small></div><span class="source-state" data-provider="storefront">Not connected</span><button type="button" class="source-connect secondary-connect" disabled>Connected through store setup</button></div>
+              <div class="source-item"><div class="source-logo store-logo">E</div><div><strong>EMB SPARKLY Store</strong><small>Website activity; order sync pending</small></div><span class="source-state" data-provider="storefront">Not connected</span><button type="button" class="source-connect secondary-connect" id="storefrontStatusButton" disabled>Tracking installs with storefront</button></div>
             </div>
             <p class="connection-action-message" id="connectionActionMessage" role="status" aria-live="polite"></p>
           </article>
-          <div class="integration-note"><strong>Meta access is read-only.</strong> This connection is for Facebook Page and Instagram account insights. It does not request publishing, messaging or advertising access.</div>
+          <div class="integration-note"><strong>Meta access is read-only.</strong> This connection is for Facebook Page and Instagram account insights. It does not request publishing, messaging or advertising access. <strong>Storefront tracking:</strong> this first setup records page and shopping interactions without customer form or payment details. Order records are not synced yet.</div>
         </section>
 
         <footer class="footer"><span>© 2026 EMB SPARKLY Growth Intelligence</span><span>Private business workspace <i></i> Built for clarity</span></footer>
