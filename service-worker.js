@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "emb-growth-shell-v15";
+const CACHE_NAME = "emb-growth-shell-v16";
 const BASE_PATH = new URL(".", self.registration.scope).pathname;
 const APP_SHELL = [
   BASE_PATH,
