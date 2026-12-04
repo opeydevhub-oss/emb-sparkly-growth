@@ -1,6 +1,6 @@
 import { createAuthClient } from "@neon/neon-js/auth";
 
-const authUrl = (import.meta.env.VITE_NEON_AUTH_URL || "").replace(/\\/+$/, "");
+const authUrl = (import.meta.env.VITE_NEON_AUTH_URL || "").replace(/\/+$/, "");
 
 if (!authUrl) {
   throw new Error("Missing VITE_NEON_AUTH_URL. Check the production build configuration.");
