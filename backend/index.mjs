@@ -1596,8 +1596,9 @@ const PUBLIC_LEAD_STATUSES = new Set([
 ]);
 
 const LEAD_INTENT_PHRASES = [
-  "looking for", "where can i buy", "where to buy", "anyone selling",
-  "need to order", "recommend a store", "recommend any store",
+  "looking for", "where can i buy", "where to buy", "where can i find",
+  "where to get", "anyone selling", "who sells", "need to order",
+  "recommend a store", "recommend any store", "looking for recommendations",
   "where can i get", "anyone know where", "any suggestions where",
   "does anyone know where", "where do you get"
 ];
@@ -1808,7 +1809,7 @@ async function handlePublicLeadDiscover(request) {
     food: '("African food" OR groceries OR seasoning OR snacks OR pantry OR "food items")',
     all: '((clothing OR outfit OR outfits OR dress OR dresses OR fashion OR handbag OR bags) OR ("African food" OR groceries OR seasoning OR snacks OR pantry))'
   };
-  const intentTerms = '("looking for" OR "where can I buy" OR "where to buy" OR "anyone selling" OR "need to order" OR "recommend a store" OR "where can I get" OR "anyone know where")';
+  const intentTerms = '("looking for" OR "where can I buy" OR "where to buy" OR "where can I find" OR "where to get" OR "anyone selling" OR "who sells" OR "need to order" OR "recommend a store" OR "recommend any store" OR "looking for recommendations" OR "where can I get" OR "anyone know where" OR "any suggestions where" OR "does anyone know where" OR "where do you get")';
   const queries = platformSites[platform].map((source) => ({
     platform: source.key,
     query: [source.site, intentTerms, categoryTerms[category]].filter(Boolean).join(" ")
@@ -2030,7 +2031,8 @@ export default {
           [days]
         ),
         pool.query(
-          "SELECT id, title, snippet AS description, CASE WHEN intent_score >= 70 THEN 'high' WHEN intent_score >= 45 THEN 'medium' ELSE 'low' END AS priority, status, discovered_at FROM public_leads WHERE status NOT IN ('dismissed', 'not_relevant') ORDER BY intent_score DESC, discovered_at DESC LIMIT 5"
+          "SELECT id, title, snippet AS description, CASE WHEN intent_score >= 70 THEN 'high' WHEN intent_score >= 45 THEN 'medium' ELSE 'low' END AS priority, status, discovered_at FROM public_leads WHERE owner_id = $1 AND status NOT IN ('dismissed', 'not_relevant') ORDER BY intent_score DESC, discovered_at DESC LIMIT 5",
+          [userId]
         ),
         pool.query(
           "SELECT id, insight_type, title, summary, recommendation, confidence, status, generated_at FROM ai_insights WHERE status NOT IN ('dismissed', 'archived') ORDER BY generated_at DESC LIMIT 5"
