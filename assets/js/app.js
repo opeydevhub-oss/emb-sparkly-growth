@@ -469,10 +469,29 @@ function isJwt(value) {
   return typeof value === "string" && value.split(".").length === 3;
 }
 
-async function getSessionToken(maxAttempts = 4) {
-  // requireSession() already fetched the active session. Reuse its JWT instead
-  // of immediately making a second Auth request during dashboard startup.
-  if (isJwt(sessionJwt)) return sessionJwt;
+function jwtExpiresAt(value) {
+  if (!isJwt(value)) return 0;
+  try {
+    const payloadPart = value.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const paddedPayload = payloadPart + "=".repeat((4 - payloadPart.length % 4) % 4);
+    const payload = JSON.parse(window.atob(paddedPayload));
+    const expiry = Number(payload.exp) * 1000;
+    return Number.isFinite(expiry) ? expiry : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function isJwtFresh(value, safetyWindowMs = 60000) {
+  const expiresAt = jwtExpiresAt(value);
+  return expiresAt > Date.now() + safetyWindowMs;
+}
+
+async function getSessionToken(maxAttempts = 4, options = {}) {
+  // Neon Auth JWTs are short-lived (15 minutes by default). Never reuse a token
+  // that is expired or close to expiry, even while the browser session remains
+  // signed in. The /token endpoint issues a fresh API JWT from the session cookie.
+  if (!options.forceRefresh && isJwtFresh(sessionJwt)) return sessionJwt;
 
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     try {
@@ -481,12 +500,14 @@ async function getSessionToken(maxAttempts = 4) {
         10000,
         "Your secure sign-in session did not respond in time."
       );
-      if (isJwt(token)) {
+      if (isJwtFresh(token)) {
         sessionJwt = token;
         return token;
       }
+      sessionJwt = null;
+      console.info("Neon Auth returned a token that is expired or missing an expiry.");
     } catch (error) {
-      console.info("Waiting for the signed API session:", error?.message || "token not ready");
+      console.info("Refreshing the signed API session:", error?.message || "token not ready");
     }
     if (attempt < maxAttempts - 1) await wait(350);
   }
