@@ -37,7 +37,7 @@ The key is not sent to the browser. If you do not add a key, the dashboard remai
 2. Sign in and open **Lead discovery**.
 3. The status should read **PUBLIC SEARCH READY** after the API is deployed with the key.
 4. Start with **United States**, one product category and **Past 7 days**.
-5. Choose one source at a time when testing. **All sources** runs up to four basic searches (Facebook, Instagram, Reddit and wider web), using up to four credits in one run.
+5. **All sources** runs one broad basic search across the public web, using one credit. Choosing Facebook, Instagram or Reddit runs one basic search restricted to that domain, also using one credit.
 6. Open each original result and verify the post and its context before deciding whether any contact is appropriate.
 
 The API uses Tavily's basic search mode to keep each search request at one credit. It does not enable expensive advanced search or extraction.
