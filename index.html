@@ -25,12 +25,12 @@
       <nav class="main-nav">
         <a class="nav-link active" href="#overview" data-view-link="overview"><span class="nav-icon">⌂</span> Overview</a>
         <a class="nav-link" href="#opportunities" data-view-link="opportunities"><span class="nav-icon">✦</span> Opportunities <span class="nav-count" id="opportunityCount">0</span></a>
-        <a class="nav-link" href="#engagement" data-view-link="engagement"><span class="nav-icon">✉</span> Customer engagement <span class="nav-count" id="engagementCount">0</span></a>
+        <a class="nav-link" href="#engagement" data-view-link="engagement"><span class="nav-icon">✉</span> Customer inbox <span class="nav-count" id="engagementCount">0</span></a>
         <a class="nav-link" href="#campaigns" data-view-link="campaigns"><span class="nav-icon">◫</span> Campaigns</a>
         <a class="nav-link" href="#website" data-view-link="website"><span class="nav-icon">◎</span> Website intelligence</a>
         <a class="nav-link" href="#search" data-view-link="search"><span class="nav-icon">⌕</span> Search intelligence</a>
-        <a class="nav-link" href="#insights" data-view-link="insights"><span class="nav-icon">✧</span> AI insights</a>
-        <a class="nav-link" href="#approvals" data-view-link="approvals"><span class="nav-icon">▤</span> Approvals <span class="nav-count gold" id="approvalCount">0</span></a>
+        <a class="nav-link" href="#insights" data-view-link="insights"><span class="nav-icon">✧</span> Growth signals</a>
+        
         <a class="nav-link" href="#connections" data-view-link="connections"><span class="nav-icon">↗</span> Connections</a>
       </nav>
 
@@ -136,14 +136,14 @@
             <div>
               <div class="eyebrow">CUSTOMER RELATIONSHIPS</div>
               <h1 id="engagementTitle">Customer engagement</h1>
-              <p>Capture enquiries, prepare personalised replies and review them before any message is sent.</p>
+              <p>Keep customer enquiries organised and track follow-up. You handle every customer reply yourself.</p>
             </div>
             <span class="view-count" id="engagementPageCount">0 conversations</span>
           </div>
 
           <article class="panel enquiry-capture-panel">
             <div class="panel-heading">
-              <div><h3>Record a customer enquiry</h3><p>Until messaging permissions are connected, add an enquiry here after receiving it on a social channel or your website.</p></div>
+              <div><h3>Record a customer enquiry</h3><p>Log an enquiry you receive through Instagram, Facebook, WhatsApp, email or the website. Reply directly in the original channel.</p></div>
               <span class="feature-state">MANUAL INTAKE</span>
             </div>
             <form id="enquiryForm" class="enquiry-form">
@@ -182,7 +182,7 @@
             <article class="panel engagement-inbox-panel">
               <div class="panel-heading">
                 <div><h3>Inbox</h3><p id="inboxSummary">Your recorded enquiries will appear here.</p></div>
-                <span class="feature-state" id="aiDraftAvailability">Checking AI…</span>
+                <span class="feature-state">MANUAL FOLLOW-UP</span>
               </div>
               <div class="conversation-list" id="conversationList">
                 <div class="detail-empty"><strong>No enquiries recorded yet</strong><p>Add an enquiry above to start a customer conversation.</p></div>
@@ -192,12 +192,11 @@
             <article class="panel engagement-thread-panel">
               <div class="panel-heading">
                 <div><h3 id="threadTitle">Conversation</h3><p id="threadSubtitle">Select an enquiry from your inbox.</p></div>
-                <button class="button button-primary" id="draftReplyButton" type="button" disabled>✦ Draft AI reply</button>
               </div>
               <div class="conversation-thread" id="conversationThread">
-                <div class="detail-empty"><strong>No conversation selected</strong><p>Choose a recorded enquiry to review its message history and prepare a reply.</p></div>
+                <div class="detail-empty"><strong>No conversation selected</strong><p>Choose an enquiry to review the conversation. Reply to the customer through the original channel.</p></div>
               </div>
-              <p class="engagement-safety-note">AI replies are drafts only. Approving a reply records your review; it does not send a DM. Sending requires separately authorised Instagram, Facebook or WhatsApp messaging access.</p>
+              <p class="engagement-safety-note">This workspace records enquiries and follow-up activity. It does not send customer messages; use the original social or messaging channel to reply.</p>
             </article>
           </div>
         </section>
@@ -221,7 +220,7 @@
         </section>
 
         <section class="workspace-view" id="insights" data-view="insights" hidden aria-labelledby="insightsTitle">
-          <div class="view-heading"><div><div class="eyebrow">BUSINESS INTELLIGENCE</div><h1 id="insightsTitle">AI insights</h1><p>Recommendations grounded in available EMB SPARKLY business data.</p></div><span class="view-count">VERIFIED RECORDS</span></div>
+          <div class="view-heading"><div><div class="eyebrow">BUSINESS INTELLIGENCE</div><h1 id="insightsTitle">Growth signals</h1><p>Performance observations from connected EMB SPARKLY business data.</p></div><span class="view-count">VERIFIED RECORDS</span></div>
           <article class="panel page-panel social-insights-panel">
             <div class="panel-heading">
               <div><h3>Facebook &amp; Instagram performance</h3><p id="socialPeriodSummary">Meta is connected. Social performance will appear after the first sync.</p></div>
@@ -231,13 +230,7 @@
               <div class="detail-empty"><strong>No social metrics synced yet</strong><p>Use Sync insights to import the latest Facebook Page and Instagram data.</p></div>
             </div>
           </article>
-          <article class="panel page-panel"><div class="panel-heading"><div><h3>Growth insights</h3><p>Each insight includes a summary and a practical next step when available.</p></div></div><div class="insight-empty" id="insightContent"><div class="insight-orb">✦</div><strong>No verified insights yet</strong><p>Connect your business sources and insights will appear when enough data is available.</p></div></article>
-        </section>
-
-        <section class="workspace-view" id="approvals" data-view="approvals" hidden aria-labelledby="approvalsTitle">
-          <div class="view-heading"><div><div class="eyebrow">OWNER CONTROL</div><h1 id="approvalsTitle">Approvals</h1><p>Keep publishing, messaging and spending decisions under your control.</p></div><span class="view-count" id="approvalsPageCount">0 pending</span></div>
-          <article class="panel approval-workspace"><div class="approval-icon">✓</div><div><h3>Manual approval is enabled</h3><p>The workspace is designed so recommendations and campaign drafts require your approval before anything is published, sent or spent.</p><p id="approvalDetail">Checking pending approvals…</p></div></article>
-          <article class="panel page-panel"><div class="panel-heading"><div><h3>Pending customer replies</h3><p>Review AI-prepared replies. Approving records your review; it does not send a message.</p></div><span class="view-count" id="engagementPendingReplyCount">0 awaiting review</span></div><div class="approval-queue" id="approvalQueueContent"><div class="detail-empty"><strong>No customer replies awaiting review</strong><p>AI-generated replies will appear here after an enquiry is recorded.</p></div></div></article>
+          <article class="panel page-panel"><div class="panel-heading"><div><h3>Business signals</h3><p>Evidence-based observations and practical next steps will appear as reliable data accumulates.</p></div></div><div class="insight-empty" id="insightContent"><div class="insight-orb">✦</div><strong>No verified insights yet</strong><p>Connect your business sources and insights will appear when enough data is available.</p></div></article>
         </section>
 
         <section class="workspace-view" id="connections" data-view="connections" hidden aria-labelledby="connectionsTitle">
