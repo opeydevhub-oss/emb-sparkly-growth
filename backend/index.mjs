@@ -1605,6 +1605,8 @@ const LEAD_INTENT_PHRASES = [
 function leadIntentFor(result, category) {
   const text = String(result.title || "") + " " + String(result.description || "");
   const lower = text.toLowerCase();
+  const irrelevantPhrases = ["looking for a job", "looking for work", "seeking employment", "job opening", "hiring now", "wholesale supplier", "looking for suppliers", "looking for a reseller", "become a distributor", "model wanted", "giveaway", "free sample"];
+  if (irrelevantPhrases.some((phrase) => lower.includes(phrase))) return null;
   const matched = LEAD_INTENT_PHRASES.filter((phrase) => lower.includes(phrase));
   if (!matched.length) return null;
 
