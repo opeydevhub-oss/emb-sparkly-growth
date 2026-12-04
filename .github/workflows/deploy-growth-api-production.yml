@@ -39,9 +39,11 @@ jobs:
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           META_APP_SECRET: ${{ secrets.META_APP_SECRET }}
+          SUPABASE_ORDER_SYNC_SECRET: ${{ secrets.SUPABASE_ORDER_SYNC_SECRET }}
         run: |
           test -n "$NEON_API_KEY" || { echo "::error::NEON_API_KEY is missing in GitHub Actions secrets."; exit 1; }
           test -n "$META_APP_SECRET" || { echo "::error::META_APP_SECRET is missing in GitHub Actions secrets."; exit 1; }
+          test -n "$SUPABASE_ORDER_SYNC_SECRET" || { echo "::error::SUPABASE_ORDER_SYNC_SECRET is missing in GitHub Actions secrets."; exit 1; }
 
       - name: Link Neon project
         env:
@@ -59,8 +61,9 @@ jobs:
           META_APP_SECRET: ${{ secrets.META_APP_SECRET }}
           GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
           GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+          SUPABASE_ORDER_SYNC_SECRET: ${{ secrets.SUPABASE_ORDER_SYNC_SECRET }}
         run: |
-          ARGS=(--env "META_APP_SECRET=$META_APP_SECRET")
+          ARGS=(--env "META_APP_SECRET=$META_APP_SECRET" --env "SUPABASE_ORDER_SYNC_SECRET=$SUPABASE_ORDER_SYNC_SECRET")
           if [ -n "$GOOGLE_OAUTH_CLIENT_ID" ]; then
             ARGS+=(--env "GOOGLE_OAUTH_CLIENT_ID=$GOOGLE_OAUTH_CLIENT_ID")
           fi
