@@ -1,0 +1,82 @@
+name: Diagnose Neon Auth connectivity
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  auth-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe Neon Auth from GitHub runner
+        env:
+          AUTH_BASE_URL: https://ep-soft-recipe-bh9t5176.neonauth.c-10.eu-central-1.aws.neon.tech/neondb/auth
+          APP_ORIGIN: https://opeydevhub-oss.github.io
+        run: |
+          node --input-type=module <<'NODE'
+          const base = process.env.AUTH_BASE_URL.replace(/\/+$/, "");
+          const origin = process.env.APP_ORIGIN;
+          const timeout = AbortSignal.timeout(12000);
+
+          async function probe(label, url, options) {
+            const start = Date.now();
+            try {
+              const response = await fetch(url, { ...options, signal: timeout });
+              const body = await response.text();
+              console.log(JSON.stringify({
+                label,
+                status: response.status,
+                elapsedMs: Date.now() - start,
+                allowOrigin: response.headers.get("access-control-allow-origin"),
+                allowCredentials: response.headers.get("access-control-allow-credentials"),
+                allowMethods: response.headers.get("access-control-allow-methods"),
+                allowHeaders: response.headers.get("access-control-allow-headers"),
+                exposeHeaders: response.headers.get("access-control-expose-headers"),
+                bodyPreview: body.slice(0, 120)
+              }));
+            } catch (error) {
+              console.log(JSON.stringify({
+                label,
+                elapsedMs: Date.now() - start,
+                error: error?.name || "Error",
+                message: error?.message || String(error)
+              }));
+              process.exitCode = 1;
+            }
+          }
+
+          await probe("GET session with SDK header", base + "/get-session", {
+            method: "GET",
+            headers: {
+              Origin: origin,
+              Accept: "application/json",
+              "X-Neon-Client-Info": JSON.stringify({
+                sdk: "@neon/neon-js",
+                version: "diagnostic",
+                runtime: "browser",
+                runtimeVersion: "unknown",
+                platform: "web",
+                arch: "unknown"
+              })
+            }
+          });
+
+          await probe("OPTIONS preflight for SDK header", base + "/get-session", {
+            method: "OPTIONS",
+            headers: {
+              Origin: origin,
+              "Access-Control-Request-Method": "GET",
+              "Access-Control-Request-Headers": "x-neon-client-info"
+            }
+          });
+
+          await probe("GET session without SDK header", base + "/get-session", {
+            method: "GET",
+            headers: {
+              Origin: origin,
+              Accept: "application/json"
+            }
+          });
+          NODE
