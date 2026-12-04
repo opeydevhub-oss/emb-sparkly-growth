@@ -196,6 +196,14 @@ function renderConnections(items = []) {
     googleSyncButton.textContent = googleConnected ? "Sync search data" : "Connect Search Console first";
   }
 
+  const storefrontConnected = byProvider.get("storefront")?.status === "connected";
+  const storefrontButton = document.getElementById("storefrontStatusButton");
+  if (storefrontButton) {
+    storefrontButton.textContent = storefrontConnected
+      ? "Tracking active · orders pending"
+      : "Tracking installs with storefront";
+  }
+
   const metaConnected = byProvider.get("meta")?.status === "connected";
   const metaButton = document.getElementById("connectMetaButton");
   if (metaButton) {
