@@ -35,3 +35,51 @@ export async function getJWTToken() {
     window.clearTimeout(timer);
   }
 }
+
+// Browser-native fallback for the saved session. This uses the same Better Auth
+// endpoint as getSession(), with credentials explicit, so a stalled SDK request
+// can be distinguished from a browser/network/cookie problem.
+export async function fetchBrowserSession(timeoutMs = 8000) {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const response = await fetch(authUrl + "/get-session", {
+      method: "GET",
+      credentials: "include",
+      cache: "no-store",
+      headers: { Accept: "application/json" },
+      signal: controller.signal
+    });
+    const raw = await response.text();
+    let payload = null;
+    if (raw) {
+      try {
+        payload = JSON.parse(raw);
+      } catch {
+        throw new Error("Neon Auth returned an unreadable session response (HTTP " + response.status + ").");
+      }
+    }
+
+    if (!response.ok) {
+      throw new Error("The browser reached Neon Auth, but the session endpoint returned HTTP " + response.status + ".");
+    }
+
+    return {
+      data: payload && typeof payload === "object"
+        ? { session: payload.session || null, user: payload.user || payload.session?.user || null }
+        : { session: null, user: null },
+      status: response.status
+    };
+  } catch (error) {
+    if (error?.name === "AbortError") {
+      throw new Error("The browser reached neither a completed response nor a session within " + Math.round(timeoutMs / 1000) + " seconds. Check access to the Neon Auth domain.");
+    }
+    if (error instanceof TypeError) {
+      throw new Error("The browser could not read the Neon Auth session endpoint. This is usually a browser CORS, cookie, extension or network restriction.");
+    }
+    throw error;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
