@@ -36,7 +36,7 @@ The key is not sent to the browser. If you do not add a key, the dashboard remai
 1. Open the [EMB SPARKLY Growth dashboard](https://opeydevhub-oss.github.io/emb-sparkly-growth/).
 2. Sign in and open **Lead discovery**.
 3. The status should read **PUBLIC SEARCH READY** after the API is deployed with the key.
-4. Start with **United States**, one product category and **Past 7 days**.
+4. The default is **Worldwide**, all product interests and **Past 30 days**. Choose the United States or another market when you want to narrow discovery.
 5. **All sources** runs one broad basic search across the public web, using one credit. Choosing Facebook, Instagram or Reddit runs one basic search restricted to that domain, also using one credit.
 6. Open each original result and verify the post and its context before deciding whether any contact is appropriate.
 
@@ -44,7 +44,7 @@ The API uses Tavily's basic search mode to keep each search request at one credi
 
 ## What the search does and does not do
 
-Tavily returns publicly indexed web pages, which may include some public social posts and discussions. It cannot guarantee coverage of every post, comment, profile or platform. Private or login-restricted spaces and hidden comment threads are not accessed. Results are unverified prospects, not confirmed customers or permission to contact. Outreach remains manual; this system does not send messages.
+Tavily searches worldwide for publicly indexed web pages, including some public social posts and discussions. The intent matcher recognises direct buying requests, store recommendations and descriptions of unmet product needs. It cannot guarantee coverage of every post, comment, profile or platform. Private or login-restricted spaces and hidden comment threads are not accessed. Results are unverified prospects, not confirmed customers or permission to contact. Outreach remains manual; this system does not send messages.
 
 ## If the key is changed later
 
