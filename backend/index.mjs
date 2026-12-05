@@ -143,10 +143,10 @@ async function fetchGoogleJson(url, options = {}) {
 
 function googlePropertyHost(siteUrl) {
   if (String(siteUrl).startsWith("sc-domain:")) {
-    return String(siteUrl).slice("sc-domain:".length).toLowerCase().replace(/^www\\./, "");
+    return String(siteUrl).slice("sc-domain:".length).toLowerCase().replace(/^www\./, "");
   }
   try {
-    return new URL(siteUrl).hostname.toLowerCase().replace(/^www\\./, "");
+    return new URL(siteUrl).hostname.toLowerCase().replace(/^www\./, "");
   } catch {
     return "";
   }
@@ -1633,7 +1633,9 @@ const FASHION_PRODUCT_GROUPS = {
   jewelry: [
     "jewelry", "jewellery", "chain", "chains", "necklace", "necklaces",
     "bracelet", "bracelets", "earrings", "ring", "rings", "anklet", "pendant",
-    "accessories", "fashion accessories", "wristwatch", "watch"
+    "accessories", "fashion accessories", "wristwatch", "watch",
+    "gold chain", "gold chains", "silver chain", "silver chains", "cuban link",
+    "engagement ring", "wedding ring", "diamond ring", "gold ring", "silver ring"
   ],
   fabrics: [
     "fabric", "fabrics", "textile", "textiles", "material", "materials",
@@ -1642,10 +1644,37 @@ const FASHION_PRODUCT_GROUPS = {
   ]
 };
 
-function leadIntentFor(result, category) {
+// Ordinary English words outside fashion (a "ring" doorbell, a supply "chain",
+// a "lace" place). One of these alone is not enough to treat a page as fashion
+// demand; a second product term is needed.
+const WEAK_PRODUCT_TERMS = new Set([
+  "wear", "tops", "ring", "rings", "chain", "chains", "watch", "material",
+  "materials", "accessories", "fashion", "flats", "clutch", "wallet", "wallets",
+  "lace", "cotton", "silk", "satin", "velvet", "denim", "dress", "modest"
+]);
+
+const termPatternCache = new Map();
+
+// Whole-word and whole-phrase matching, so "lace" does not match "place" and
+// "ring" does not match "spring".
+function containsTerm(haystack, term) {
+  let pattern = termPatternCache.get(term);
+  if (!pattern) {
+    const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\function leadIntentFor(result, category) {
   const title = String(result.title || "");
   const description = String(result.description || "");
   const text = title + " " + description;
+  const lower = text.toLowerCase();");
+    pattern = new RegExp("(?<![a-z0-9])" + escaped + "(?![a-z0-9])", "i");
+    termPatternCache.set(term, pattern);
+  }
+  return pattern.test(haystack);
+}
+
+function leadIntentFor(result, category) {
+  const title = String(result.title || "");
+  const description = String(result.description || "");
+  const text = (title + " " + description).replace(/[\u2018\u2019]/g, "'");
   const lower = text.toLowerCase();
 
   const editorialTitle = /\b(best\s+\d+|top\s+\d+|gift ideas?|gift guide|buying guide|reviews?|comparison|compared|roundup|ideas for|how to choose|things to buy|ultimate guide)\b/i.test(title);
@@ -1661,20 +1690,25 @@ function leadIntentFor(result, category) {
     "giveaway", "free sample", "sell your products", "marketing services"
   ];
   if (editorialTitle || editorialUrl ||
-      businessToBusiness.some((phrase) => lower.includes(phrase)) ||
-      irrelevantPhrases.some((phrase) => lower.includes(phrase))) return null;
+      businessToBusiness.some((phrase) => containsTerm(lower, phrase)) ||
+      irrelevantPhrases.some((phrase) => containsTerm(lower, phrase))) return null;
 
-  const matched = LEAD_INTENT_PHRASES.filter((phrase) => lower.includes(phrase));
+  const matched = LEAD_INTENT_PHRASES.filter((phrase) => containsTerm(lower, phrase));
   const relevantGroups = category === "all"
     ? Object.keys(FASHION_PRODUCT_GROUPS)
     : [category];
   const categoryMatches = relevantGroups
     .filter((key) => FASHION_PRODUCT_GROUPS[key])
-    .map((key) => ({
-      category: key,
-      matches: FASHION_PRODUCT_GROUPS[key].filter((term) => lower.includes(term))
-    }))
-    .filter((item) => item.matches.length > 0);
+    .map((key) => {
+      const matches = FASHION_PRODUCT_GROUPS[key].filter((term) => containsTerm(lower, term));
+      const weakCount = matches.filter((term) => WEAK_PRODUCT_TERMS.has(term)).length;
+      return {
+        category: key,
+        matches,
+        qualifies: matches.length > weakCount || weakCount >= 2
+      };
+    })
+    .filter((item) => item.qualifies);
   if (!categoryMatches.length) return null;
 
   const directRequest = /\b(?:i(?:'m| am)?\s+(?:looking for|looking to buy|looking to get|want to buy|need|trying to find|searching for)|where can i\s+(?:buy|get|find|shop)|where do i\s+(?:buy|get|find)|does anyone\s+(?:know|sell|recommend|have)|can anyone recommend|can someone recommend|anyone know where|anyone selling|who sells|please recommend|help me find|need a new pair|where are you buying|where is everyone buying)\b/i.test(text) ||
@@ -1956,10 +1990,18 @@ async function handlePublicLeadDiscover(request) {
   const runId = run.rows[0].id;
 
   try {
-    const groups = await Promise.all(queries.map(async (item) => ({
+    const settled = await Promise.allSettled(queries.map(async (item) => ({
       ...item,
       results: await tavilyWebSearch(item.query, { country, freshness, includeDomains: item.domains })
     })));
+    const groups = settled.filter((entry) => entry.status === "fulfilled").map((entry) => entry.value);
+    const failedSearches = settled.filter((entry) => entry.status === "rejected");
+    // If every search failed, keep the existing failure handling and message.
+    if (!groups.length) throw failedSearches[0].reason;
+    const partialNote = failedSearches.length
+      ? (failedSearches.length + " of " + queries.length + " searches failed: " +
+        String(failedSearches[0].reason?.message || "search failed")).slice(0, 500)
+      : null;
     const seen = new Set();
     let resultsSeen = 0;
     let saved = 0;
@@ -2014,8 +2056,8 @@ async function handlePublicLeadDiscover(request) {
     }
 
     await pool.query(
-      "UPDATE lead_search_runs SET run_status = 'completed', results_seen = $1, leads_added = $2, finished_at = now() WHERE id = $3",
-      [resultsSeen, saved, runId]
+      "UPDATE lead_search_runs SET run_status = 'completed', results_seen = $1, leads_added = $2, error_message = $4, finished_at = now() WHERE id = $3",
+      [resultsSeen, saved, runId, partialNote]
     );
     await pool.query(
       "INSERT INTO activity_logs (actor_id, action, entity_type, entity_id, summary, metadata) " +
@@ -2024,7 +2066,7 @@ async function handlePublicLeadDiscover(request) {
     );
 
     return json(request, {
-      ok: true, provider: "tavily", queriesRun: queries.length, resultsSeen,
+      ok: true, provider: "tavily", queriesRun: queries.length, searchesFailed: failedSearches.length, resultsSeen,
       candidatesFound: candidates.length, leadsAdded: saved, duplicates,
       message: saved
         ? saved + " new buying-interest prospects were saved for manual review."
@@ -2151,11 +2193,11 @@ export default {
         searchQueries
       ] = await Promise.all([
         pool.query(
-          "SELECT count(*)::int AS total FROM website_events WHERE occurred_at >= now() - ($1 * interval '1 day')",
+          "SELECT count(*)::int AS total FROM website_events WHERE event_name = 'page_view' AND occurred_at >= now() - ($1 * interval '1 day')",
           [days]
         ),
         pool.query(
-          "SELECT count(*)::int AS total FROM orders WHERE coalesce(ordered_at, created_at) >= now() - ($1 * interval '1 day') AND order_status NOT IN ('cancelled', 'refunded')",
+          "SELECT count(*)::int AS total FROM orders WHERE coalesce(ordered_at, created_at) >= now() - ($1 * interval '1 day') AND payment_status = 'paid' AND order_status NOT IN ('cancelled', 'refunded')",
           [days]
         ),
         pool.query(
