@@ -1610,37 +1610,51 @@ const LEAD_INTENT_PHRASES = [
 ];
 
 function leadIntentFor(result, category) {
-  const text = String(result.title || "") + " " + String(result.description || "");
+  const title = String(result.title || "");
+  const description = String(result.description || "");
+  const text = title + " " + description;
   const lower = text.toLowerCase();
+  const editorialTitle = /\b(best|top\s+\d+|gift ideas?|gift guide|buying guide|review|reviews|comparison|compared|roundup|ideas for|how to choose|things to buy)\b/i.test(title);
+  const editorialUrl = /\/(?:blog|guides?|reviews?|best-of|gift-ideas)(?:\/|$|-)/i.test(String(result.url || ""));
+  const businessToBusiness = [
+    "wholesale", "bulk", "resale", "reseller", "suppliers", "supplier",
+    "distributor", "liquidation", "bale", "pallet", "for resale",
+    "wholesale clothing", "bulk clothing"
+  ];
   const irrelevantPhrases = [
     "looking for a job", "looking for work", "seeking employment", "job opening",
-    "hiring now", "wholesale supplier", "looking for suppliers", "looking for a reseller",
-    "become a distributor", "model wanted", "giveaway", "free sample",
-    "sell your products", "marketing services"
+    "hiring now", "looking for a reseller", "become a distributor", "model wanted",
+    "giveaway", "free sample", "sell your products", "marketing services"
   ];
-  if (irrelevantPhrases.some((phrase) => lower.includes(phrase))) return null;
+  if (editorialTitle || editorialUrl ||
+      businessToBusiness.some((phrase) => lower.includes(phrase)) ||
+      irrelevantPhrases.some((phrase) => lower.includes(phrase))) return null;
 
   const matched = LEAD_INTENT_PHRASES.filter((phrase) => lower.includes(phrase));
+  const directRequest = /\b(?:i(?:'m| am)?\s+(?:looking for|looking to buy|looking to get|want to buy|need|trying to find|searching for)|where can i\s+(?:buy|get|find|shop)|where do i\s+(?:buy|get|find)|does anyone\s+(?:know|sell|recommend)|can anyone recommend|can someone recommend|anyone know where|anyone selling|who sells|any recommendations for|please recommend)\b/i.test(text) ||
+    /^\s*(?:looking for|anyone know|does anyone know|where can i buy)\b/i.test(title);
+  if (!matched.length || !directRequest) return null;
+
   const productTerms = category === "clothing"
-    ? ["clothing", "clothes", "outfit", "dress", "fashion", "apparel", "bag", "handbag", "wear", "abaya", "modest", "african wear", "ankara", "kaftan", "jacket", "shoes", "accessories"]
+    ? ["clothing", "clothes", "outfit", "dress", "fashion", "apparel", "bag", "handbag", "wear", "abaya", "modest", "african wear", "ankara", "kaftan", "jacket", "shoes", "fashion accessories"]
     : category === "food"
       ? ["food", "groceries", "african food", "nigerian food", "seasoning", "snack", "pantry", "spice", "ingredient", "grocery"]
       : ["clothing", "clothes", "outfit", "dress", "fashion", "apparel", "bag", "handbag", "wear", "abaya", "modest", "african wear", "ankara", "kaftan", "food", "groceries", "african food", "nigerian food", "seasoning", "snack", "pantry", "spice"];
   const matchedProducts = productTerms.filter((term) => lower.includes(term));
-  if (!matchedProducts.length || !matched.length) return null;
+  if (!matchedProducts.length) return null;
 
-  const strong = matched.some((phrase) => [
+  const phrase = matched.find((item) => [
     "looking for", "looking to buy", "want to buy", "where can i buy",
     "where to buy", "where can i get", "anyone selling", "does anyone sell",
     "who sells", "need to order", "trying to find", "searching for"
-  ].includes(phrase));
-  const score = Math.min(95, (strong ? 60 : 45) + 20 + (result.page_age ? 5 : 0));
+  ].includes(item)) || matched[0];
+  const score = Math.min(95, 70 + (matchedProducts.length > 1 ? 10 : 0) + (result.page_age ? 5 : 0));
   return {
     score,
-    phrase: matched[0],
+    phrase,
     reasons: [
-      "Buying-intent or recommendation wording: “" + matched[0] + "”",
-      "Product terms: " + matchedProducts.slice(0, 4).join(", "),
+      "Direct buying or recommendation request: “" + phrase + "”",
+      "Relevant product terms: " + matchedProducts.slice(0, 4).join(", "),
       ...(result.page_age ? ["Search index reports freshness: " + result.page_age] : [])
     ],
     category: category === "all"
@@ -1863,10 +1877,10 @@ async function handlePublicLeadDiscover(request) {
     ALL: "around the world"
   };
   const marketPhrase = marketNames[country] || "the United States";
-  const query = "Public social posts, community questions and forum discussions from people in " + marketPhrase +
-    " who are looking to buy " + categoryTerms[category] +
-    ". Find first-person requests asking where to buy or get these products, who sells them, or asking for shop and product recommendations. " +
-    "Prioritise people expressing their own shopping need. Exclude job searches, wholesale supplier requests, seller advertisements and giveaways.";
+  const query = "Find public social posts and community discussions by individual consumers in " + marketPhrase +
+    " who personally want to buy " + categoryTerms[category] +
+    ". Prioritise first-person shopping requests such as I am looking for, I want to buy, where can I buy, does anyone know where to get, who sells, or can anyone recommend a store. " +
+    "Return discussion or question pages where a real person is asking for help finding a product or shop. Do not return editorial articles, SEO listicles, gift guides, product roundups, buying guides, shopping articles, retail catalogues, wholesale or bulk suppliers, or resale advice.";
   const queries = [{
     platform,
     domains: platform === "all" ? [] : platformDomains[platform],
