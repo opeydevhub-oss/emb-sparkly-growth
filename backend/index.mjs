@@ -1660,7 +1660,7 @@ const termPatternCache = new Map();
 function containsTerm(haystack, term) {
   let pattern = termPatternCache.get(term);
   if (!pattern) {
-    const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\function leadIntentFor(result, category) {
+    const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const title = String(result.title || "");
   const description = String(result.description || "");
   const text = title + " " + description;
