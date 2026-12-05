@@ -798,9 +798,11 @@ async function loadOverview(days = currentPeriod, options = {}) {
   }
 
   try {
+    setDataState("loading", "Signed in. Requesting a secure API token from Neon Auth…", "GETTING TOKEN");
     let token = await getSessionToken();
-    if (!token) throw new Error("Your signed-in session is still preparing its secure API token. Please use Refresh data once, or sign in again.");
+    if (!token) throw new Error("Neon Auth did not return a usable API token. Your browser session may need to be re-established.");
 
+    setDataState("loading", "Secure API token received. Connecting to the Growth API…", "CONNECTING API");
     const request = () => fetchJsonWithTimeout(apiUrl + "/api/overview?days=" + encodeURIComponent(String(days)), {
       method: "GET",
       headers: {
@@ -827,6 +829,7 @@ async function loadOverview(days = currentPeriod, options = {}) {
   } catch (error) {
     if (requestId !== overviewRequest) return;
     console.error("Could not load live overview:", error);
+    console.error("Dashboard connection stage:", document.getElementById("dataStatusLabel")?.textContent || "unknown");
     setDataState("error", `Live data could not be loaded: ${error?.message || "Please try again."} No demo figures are being shown.`, "NEEDS ATTENTION");
     if (!currentOverview) clearMetricPlaceholders();
     showToast(error?.message || "Live data could not be loaded. Please try again.");
@@ -834,10 +837,11 @@ async function loadOverview(days = currentPeriod, options = {}) {
 }
 
 async function requireSession() {
+  setDataState("loading", "Dashboard code loaded. Checking your saved Neon Auth session…", "CHECKING SESSION");
   const { data, error } = await withTimeout(
     auth.getSession(),
     10000,
-    "The sign-in service did not respond within 10 seconds. Check your connection and try again."
+    "Neon Auth did not return the saved browser session within 10 seconds."
   );
   if (error || !data?.session) {
     window.location.replace("./login.html");
@@ -1596,6 +1600,13 @@ function bindNavigation() {
 }
 
 async function initDashboard() {
+  document.documentElement.dataset.embGrowthAppStarted = "true";
+  if (window.__embGrowthBootWatchdog) {
+    window.clearTimeout(window.__embGrowthBootWatchdog);
+    delete window.__embGrowthBootWatchdog;
+  }
+  setDataState("loading", "Dashboard script loaded. Preparing your business workspace…", "STARTING");
+
   // Bind sign-out before the first network/session check. If Neon Auth is slow,
   // the user can still invoke sign-out instead of waiting for dashboard startup.
   const signOutButton = document.getElementById("signOutButton");
