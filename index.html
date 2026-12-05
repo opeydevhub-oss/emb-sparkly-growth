@@ -384,6 +384,25 @@
       if (bar) bar.dataset.state = "error";
     }, 15000);
   </script>
-  <script type="module" src="./assets/js/app.js?v=20261205-browser-auth-fallback-1"></script>
+  <script>
+    // Remove old offline app shells so this release cannot be shadowed by stale JS.
+    (function clearOldGrowthShell() {
+      try {
+        if ("serviceWorker" in navigator) {
+          navigator.serviceWorker.getRegistrations().then(function (registrations) {
+            registrations.forEach(function (registration) { registration.unregister(); });
+          }).catch(function () {});
+        }
+        if ("caches" in window) {
+          caches.keys().then(function (keys) {
+            return Promise.all(keys.filter(function (key) {
+              return key.indexOf("emb-growth-shell-") === 0;
+            }).map(function (key) { return caches.delete(key); }));
+          }).catch(function () {});
+        }
+      } catch (_) {}
+    })();
+  </script>
+  <script type="module" src="./assets/js/app-live-20261205.js"></script>
 </body>
 </html>
