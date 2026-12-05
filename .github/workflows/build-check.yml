@@ -2,7 +2,7 @@ name: Verify Growth dashboard build
 
 on:
   push:
-    branches: [production-ready-growth]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -24,5 +24,5 @@ jobs:
       - name: Build dashboard
         run: npm run build
         env:
-          VITE_NEON_AUTH_URL: https://ep-shy-bird-bht737aa.neonauth.c-10.eu-central-1.aws.neon.tech/neondb/auth
-          VITE_GROWTH_API_URL: https://br-sparkling-field-bh3u7v1i-growthapi.compute.c-10.eu-central-1.aws.neon.tech
+          VITE_NEON_AUTH_URL: https://ep-soft-recipe-bh9t5176.neonauth.c-10.eu-central-1.aws.neon.tech/neondb/auth
+          VITE_GROWTH_API_URL: https://br-aged-recipe-bhlh0dw4-growthapi.compute.c-10.eu-central-1.aws.neon.tech
