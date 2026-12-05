@@ -56,6 +56,28 @@ jobs:
                 console.error("Neon Auth token endpoint returned an unexpected unauthenticated status.");
                 process.exitCode = 1;
               }
+              const credentialedProbes = [
+                "GET session with SDK header",
+                "OPTIONS preflight for SDK header",
+                "OPTIONS token endpoint preflight",
+                "GET token endpoint without session",
+                "GET session without SDK header"
+              ];
+              if (credentialedProbes.includes(label)) {
+                if (response.headers.get("access-control-allow-origin") !== origin) {
+                  console.error(label + ": Access-Control-Allow-Origin is not the dashboard origin. Credentialed requests cannot use a wildcard.");
+                  process.exitCode = 1;
+                }
+                if (response.headers.get("access-control-allow-credentials") !== "true") {
+                  console.error(label + ": Access-Control-Allow-Credentials is not 'true'. The browser discards the response to a credentialed request, which looks like a session timeout.");
+                  process.exitCode = 1;
+                }
+              }
+              if ((label === "OPTIONS preflight for SDK header" || label === "OPTIONS token endpoint preflight") &&
+                  !String(response.headers.get("access-control-allow-headers") || "").toLowerCase().includes("x-neon-client-info")) {
+                console.error(label + ": Access-Control-Allow-Headers does not list x-neon-client-info.");
+                process.exitCode = 1;
+              }
             } catch (error) {
               console.log(JSON.stringify({
                 label,
