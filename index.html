@@ -366,6 +366,24 @@
       });
     })();
   </script>
-  <script type="module" src="./assets/js/app.js?v=20261205-neon-sdk-token-fix-1"></script>
+  <script>
+    // If the module fails before initialising, replace the endless spinner with
+    // a clear message. The app module clears this watchdog as soon as it starts.
+    window.__embGrowthBootWatchdog = window.setTimeout(function () {
+      if (document.documentElement.dataset.embGrowthAppStarted === "true") return;
+      var status = document.getElementById("environmentStatus");
+      var notice = document.getElementById("dataNotice");
+      var label = document.getElementById("dataStatusLabel");
+      if (status) {
+        status.textContent = "APP NOT STARTED";
+        status.classList.add("is-error");
+      }
+      if (notice) notice.textContent = "The dashboard JavaScript did not start. This is a page-loading problem, not a database outage. Reload once or check browser script errors.";
+      if (label) label.textContent = "APP NOT STARTED";
+      var bar = document.getElementById("dataNoticeBar");
+      if (bar) bar.dataset.state = "error";
+    }, 15000);
+  </script>
+  <script type="module" src="./assets/js/app.js?v=20261205-connection-stage-diagnostics-1"></script>
 </body>
 </html>
