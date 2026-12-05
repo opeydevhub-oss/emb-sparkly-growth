@@ -1597,16 +1597,20 @@ const PUBLIC_LEAD_STATUSES = new Set([
 ]);
 
 const LEAD_INTENT_PHRASES = [
-  "looking for", "looking to buy", "looking to get", "want to buy",
+  "looking for", "looking to buy", "looking to get", "want to buy", "need to buy",
   "where can i buy", "where to buy", "where can i find", "where can i get",
-  "where to get", "where can i shop", "where should i shop",
+  "where to get", "where can i shop", "where should i shop", "where do you shop",
   "anyone selling", "does anyone sell", "who sells", "need to order",
-  "trying to find", "searching for", "need to find",
+  "trying to find", "searching for", "need to find", "help me find",
   "recommend a store", "recommend any store", "store recommendations",
   "shop recommendations", "looking for recommendations", "any recommendations",
   "recommendations for", "can anyone recommend", "any suggestions where",
   "does anyone know where", "anyone know where", "where do you get",
-  "suggest a store"
+  "suggest a store", "can't find", "cannot find", "hard to find",
+  "struggling to find", "wish there was", "wish i could find",
+  "what store do you recommend", "which store", "what brand do you recommend",
+  "any good stores", "where is a good place", "where's a good place",
+  "need help finding", "does anyone have recommendations"
 ];
 
 function leadIntentFor(result, category) {
@@ -1614,7 +1618,8 @@ function leadIntentFor(result, category) {
   const description = String(result.description || "");
   const text = title + " " + description;
   const lower = text.toLowerCase();
-  const editorialTitle = /\b(best|top\s+\d+|gift ideas?|gift guide|buying guide|review|reviews|comparison|compared|roundup|ideas for|how to choose|things to buy)\b/i.test(title);
+
+  const editorialTitle = /\b(best\s+\d+|top\s+\d+|gift ideas?|gift guide|buying guide|reviews?|comparison|compared|roundup|ideas for|how to choose|things to buy|ultimate guide)\b/i.test(title);
   const editorialUrl = /\/(?:blog|guides?|reviews?|best-of|gift-ideas)(?:\/|$|-)/i.test(String(result.url || ""));
   const businessToBusiness = [
     "wholesale", "bulk", "resale", "reseller", "suppliers", "supplier",
@@ -1631,9 +1636,7 @@ function leadIntentFor(result, category) {
       irrelevantPhrases.some((phrase) => lower.includes(phrase))) return null;
 
   const matched = LEAD_INTENT_PHRASES.filter((phrase) => lower.includes(phrase));
-  const directRequest = /\b(?:i(?:'m| am)?\s+(?:looking for|looking to buy|looking to get|want to buy|need|trying to find|searching for)|where can i\s+(?:buy|get|find|shop)|where do i\s+(?:buy|get|find)|does anyone\s+(?:know|sell|recommend)|can anyone recommend|can someone recommend|anyone know where|anyone selling|who sells|any recommendations for|please recommend)\b/i.test(text) ||
-    /^\s*(?:looking for|anyone know|does anyone know|where can i buy)\b/i.test(title);
-  if (!matched.length || !directRequest) return null;
+  if (!matched.length) return null;
 
   const productTerms = category === "clothing"
     ? ["clothing", "clothes", "outfit", "dress", "fashion", "apparel", "bag", "handbag", "wear", "abaya", "modest", "african wear", "ankara", "kaftan", "jacket", "shoes", "fashion accessories"]
@@ -1643,17 +1646,31 @@ function leadIntentFor(result, category) {
   const matchedProducts = productTerms.filter((term) => lower.includes(term));
   if (!matchedProducts.length) return null;
 
-  const phrase = matched.find((item) => [
-    "looking for", "looking to buy", "want to buy", "where can i buy",
-    "where to buy", "where can i get", "anyone selling", "does anyone sell",
-    "who sells", "need to order", "trying to find", "searching for"
-  ].includes(item)) || matched[0];
-  const score = Math.min(95, 70 + (matchedProducts.length > 1 ? 10 : 0) + (result.page_age ? 5 : 0));
+  const directRequest = /\b(?:i(?:'m| am)?\s+(?:looking for|looking to buy|looking to get|want to buy|need|trying to find|searching for)|where can i\s+(?:buy|get|find|shop)|where do i\s+(?:buy|get|find)|does anyone\s+(?:know|sell|recommend|have)|can anyone recommend|can someone recommend|anyone know where|anyone selling|who sells|please recommend|help me find)\b/i.test(text) ||
+    /^\s*(?:looking for|anyone know|does anyone know|where can i buy|need help finding)\b/i.test(title);
+  const recommendationSignal = /\b(?:recommend|recommendation|recommendations|suggestions|which store|what store|what brand|where do you shop|any good stores|good place to buy)\b/i.test(text);
+  const unmetNeedSignal = /\b(?:can't find|cannot find|hard to find|struggling to find|wish there was|wish i could find|need help finding|need a place to|trying to find|searching for)\b/i.test(text);
+
+  let signalType = "product_demand";
+  let score = 55;
+  let phrase = matched[0];
+  if (directRequest) {
+    signalType = "direct_buying_request";
+    score = 78;
+  } else if (recommendationSignal) {
+    signalType = "store_recommendation";
+    score = 68;
+  } else if (unmetNeedSignal) {
+    signalType = "unmet_product_need";
+    score = 62;
+  }
+  score = Math.min(95, score + (matchedProducts.length > 1 ? 8 : 0) + (result.page_age ? 4 : 0));
   return {
     score,
     phrase,
     reasons: [
-      "Direct buying or recommendation request: “" + phrase + "”",
+      "Demand signal: " + signalType.replaceAll("_", " "),
+      "Matched wording: “" + phrase + "”",
       "Relevant product terms: " + matchedProducts.slice(0, 4).join(", "),
       ...(result.page_age ? ["Search index reports freshness: " + result.page_age] : [])
     ],
@@ -1851,8 +1868,8 @@ async function handlePublicLeadDiscover(request) {
   }
 
   const body = await request.json().catch(() => ({}));
-  const country = ["US", "CA", "GB", "AU", "NG", "ALL"].includes(String(body?.country || "US").toUpperCase())
-    ? String(body?.country || "US").toUpperCase()
+  const country = ["US", "CA", "GB", "AU", "NG", "ALL"].includes(String(body?.country || "ALL").toUpperCase())
+    ? String(body?.country || "ALL").toUpperCase()
     : "US";
   const category = ["clothing", "food", "all"].includes(body?.category) ? body.category : "all";
   const platform = ["all", "facebook", "instagram", "reddit", "web"].includes(body?.platform) ? body.platform : "all";
@@ -1876,10 +1893,9 @@ async function handlePublicLeadDiscover(request) {
     NG: "Nigeria",
     ALL: "around the world"
   };
-  const marketPhrase = marketNames[country] || "the United States";
-  const query = "Public posts and forum questions from shoppers in " + marketPhrase +
-    " asking where to buy " + categoryTerms[category] +
-    " or requesting clothing and product store recommendations. Prioritise genuine consumer questions and first-person shopping requests.";
+  const marketPhrase = marketNames[country] || "around the world";
+  const query = "Public consumer discussions and social posts worldwide about shopping for " + categoryTerms[category] +
+    ". Find people asking for product or store recommendations, where to buy items, discussing products they need, or describing difficulty finding products. Include first-person shopping questions, advice requests and public community conversations. Exclude seller advertisements and wholesale or resale sourcing.";
   const queries = [{
     platform,
     domains: platform === "all" ? [] : platformDomains[platform],
