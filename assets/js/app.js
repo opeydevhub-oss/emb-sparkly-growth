@@ -235,6 +235,17 @@ function leadStatText(value) {
   return new Intl.NumberFormat().format(Number(value || 0));
 }
 
+function formatLeadCategory(category) {
+  const labels = {
+    clothing: "Clothing & outfits",
+    bags: "Bags & handbags",
+    shoes: "Shoes & footwear",
+    jewelry: "Jewellery & chains",
+    fabrics: "Fabrics & materials"
+  };
+  return labels[category] || "Fashion interest";
+}
+
 function renderLeadStats(stats = {}) {
   setText("leadTotalStat", leadStatText(stats.total));
   setText("leadHighIntentStat", leadStatText(stats.high_intent));
@@ -248,7 +259,7 @@ function renderLeadStats(stats = {}) {
     ? topPlatform.source_platform.charAt(0).toUpperCase() + topPlatform.source_platform.slice(1) + " · " + leadStatText(topPlatform.total) + " leads"
     : "No source data yet");
   setText("leadTopCategory", topCategory
-    ? (topCategory.product_category === "food" ? "Food & pantry" : topCategory.product_category === "clothing" ? "Clothing & fashion" : "Other") + " · " + leadStatText(topCategory.total) + " leads"
+    ? formatLeadCategory(topCategory.product_category) + " · " + leadStatText(topCategory.total) + " leads"
     : "No category data yet");
   setText("leadNextStep", Number(stats.qualified || 0) > 0
     ? "Review qualified posts and contact people individually"
@@ -299,7 +310,7 @@ function renderPublicLeadList() {
     metadata.append(
       makeLeadElement("span", "", lead.source_platform || "web"),
       makeLeadElement("span", "", lead.market || lead.country_code || "Market not set"),
-      makeLeadElement("span", "", lead.product_category === "food" ? "Food & pantry" : lead.product_category === "clothing" ? "Clothing & fashion" : "Product interest"),
+      makeLeadElement("span", "", formatLeadCategory(lead.product_category)),
       makeLeadElement("span", "", lead.source_domain || "")
     );
 
