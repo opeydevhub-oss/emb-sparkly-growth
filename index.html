@@ -126,18 +126,18 @@
         </section>
 
         <section class="workspace-view" id="opportunities" data-view="opportunities" hidden aria-labelledby="opportunitiesTitle">
-          <div class="view-heading"><div><div class="eyebrow">PUBLIC WEB INTELLIGENCE</div><h1 id="opportunitiesTitle">Lead discovery</h1><p>Find public discussions where people are already asking what to buy or where to shop.</p></div><span class="view-count" id="opportunitiesPageCount">0 leads</span></div>
+          <div class="view-heading"><div><div class="eyebrow">PUBLIC WEB INTELLIGENCE</div><h1 id="opportunitiesTitle">Lead discovery</h1><p>Find public buying requests, product needs, recommendations and conversations showing demand.</p></div><span class="view-count" id="opportunitiesPageCount">0 leads</span></div>
 
           <article class="panel lead-search-panel">
             <div class="panel-heading">
-              <div><h3>Find people showing buying interest</h3><p>Search publicly indexed Facebook, Instagram, Reddit and web pages. EMB SPARKLY's primary market is the United States.</p></div>
+              <div><h3>Find people showing buying interest</h3><p>Search publicly indexed discussions worldwide across Facebook, Instagram, Reddit and the wider web. United States remains an important market, but discovery is global.</p></div>
               <span class="feature-state" id="leadProviderState">CHECKING SEARCH</span>
             </div>
             <form id="leadDiscoveryForm" class="lead-search-form">
               <label>Market
                 <select name="country">
-                  <option value="US" selected>United States · Primary</option>
-                  <option value="ALL">Worldwide</option>
+                  <option value="ALL" selected>Worldwide · All countries</option>
+                  <option value="US">United States · Primary market</option>
                   <option value="CA">Canada</option>
                   <option value="GB">United Kingdom</option>
                   <option value="AU">Australia</option>
@@ -146,7 +146,7 @@
               </label>
               <label>Product interest
                 <select name="category">
-                  <option value="all" selected>Clothing + food items</option>
+                  <option value="all" selected>All product interests</option>
                   <option value="clothing">Clothing &amp; fashion</option>
                   <option value="food">Food &amp; pantry items</option>
                 </select>
@@ -162,7 +162,7 @@
               </label>
               <label>Post freshness
                 <select name="freshness">
-                  <option value="pw" selected>Past 7 days</option>
+                  <option value="pm" selected>Past 30 days</option>
                   <option value="pm">Past 30 days</option>
                   <option value="py">Past year</option>
                   <option value="pd">Past 24 hours</option>
@@ -170,7 +170,7 @@
               </label>
               <button class="button button-primary" id="discoverLeadsButton" type="submit">⌕ Search public web</button>
             </form>
-            <p class="lead-search-message" id="leadSearchMessage" role="status" aria-live="polite">Checking public web search connection…</p>
+            <p class="lead-search-message" id="leadSearchMessage" role="status" aria-live="polite">Looks for direct buying requests, shop recommendations and unmet product needs. Search results are unverified until reviewed.</p>
           </article>
 
           <section class="lead-stats-grid" aria-label="Lead pipeline summary">
@@ -363,6 +363,6 @@
       });
     })();
   </script>
-  <script type="module" src="./assets/js/app.js?v=20261205-signout-early-binding-1"></script>
+  <script type="module" src="./assets/js/app.js?v=20261205-worldwide-demand-signals-1"></script>
 </body>
 </html>
