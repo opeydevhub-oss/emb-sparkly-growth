@@ -367,7 +367,7 @@ async function loadPublicLeads() {
       badge.classList.toggle("is-connected", ready);
     }
     setText("leadSearchMessage", ready
-      ? "Tavily public search is connected. Basic searches use 1 credit each; open each original result and verify it before contacting anyone."
+      ? "Each basic search uses 1 credit. All fashion products runs five focused searches (up to 5 credits); selecting one product category uses 1 credit. Open each original source and verify it before contacting anyone."
       : "Lead queue is ready, but live discovery is waiting for the TAVILY_API_KEY server secret. Do not paste the key into this dashboard.");
   } catch (error) {
     console.error("Lead discovery list could not be loaded:", error);
