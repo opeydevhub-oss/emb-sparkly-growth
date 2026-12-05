@@ -1,4 +1,4 @@
-import { auth, getJWTToken } from "./auth.js";
+import { auth, getJWTToken, fetchBrowserSession } from "./auth.js";
 
 const sidebar = document.getElementById("sidebar");
 const menuButton = document.getElementById("menuButton");
@@ -838,12 +838,33 @@ async function loadOverview(days = currentPeriod, options = {}) {
 
 async function requireSession() {
   setDataState("loading", "Dashboard code loaded. Checking your saved Neon Auth session…", "CHECKING SESSION");
-  const { data, error } = await withTimeout(
-    auth.getSession(),
-    10000,
-    "Neon Auth did not return the saved browser session within 10 seconds."
-  );
-  if (error || !data?.session) {
+  let data = null;
+  let error = null;
+
+  try {
+    const result = await withTimeout(
+      auth.getSession(),
+      6000,
+      "Neon Auth SDK session check timed out."
+    );
+    data = result?.data || null;
+    error = result?.error || null;
+  } catch (sdkError) {
+    console.warn("Neon Auth SDK session check did not complete; trying the browser-native session endpoint.", sdkError?.message || sdkError);
+    setDataState("loading", "Auth SDK did not finish. Checking the browser's direct Neon Auth session connection…", "CHECKING AUTH CONNECTION");
+    try {
+      const direct = await fetchBrowserSession(8000);
+      data = direct.data;
+    } catch (directError) {
+      throw new Error(
+        "Neon Auth SDK timed out. Browser session check: " +
+        (directError?.message || "No response from Neon Auth.")
+      );
+    }
+  }
+
+  if (error) throw new Error(error.message || "Neon Auth could not restore the saved session.");
+  if (!data?.session) {
     window.location.replace("./login.html");
     return false;
   }
