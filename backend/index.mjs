@@ -1917,7 +1917,6 @@ async function handlePublicLeadDiscover(request) {
     web: []
   };
   const categoryTerms = {
-    all: "clothing, outfits, dresses, bags, handbags, shoes, sneakers, jewelry, chains, necklaces, fashion accessories and fabrics",
     clothing: "clothing, clothes, outfits, dresses, abayas, shirts, jeans and fashion wear",
     bags: "bags, handbags, purses, totes, crossbody bags and wallets",
     shoes: "shoes, footwear, sneakers, heels, sandals, boots and flats",
@@ -1933,13 +1932,21 @@ async function handlePublicLeadDiscover(request) {
     ALL: "around the world"
   };
   const marketPhrase = marketNames[country] || "around the world";
-  const query = "Public shopper discussions worldwide about where to buy " + categoryTerms[category] +
-    ". Find people looking for these fashion products, asking for store or brand recommendations, discussing a product they need, or saying they cannot find a particular item. Include public social conversations, forum questions and first-person shopping requests. Exclude seller advertisements and wholesale or resale sourcing.";
-  const queries = [{
-    platform,
-    domains: platform === "all" ? [] : platformDomains[platform],
-    query
-  }];
+  const discoveryCategories = category === "all"
+    ? Object.keys(categoryTerms)
+    : [category];
+  const queries = discoveryCategories.map((searchCategory) => {
+    const products = categoryTerms[searchCategory];
+    const query = "People in " + marketPhrase + " asking online where to buy " + products +
+      ", looking for these products, asking for store or brand recommendations, or discussing a product they need or cannot find. " +
+      "Find public social posts, community questions and forum discussions from shoppers. Exclude product roundups, gift guides, seller advertisements and wholesale or resale sourcing.";
+    return {
+      platform,
+      category: searchCategory,
+      domains: platform === "all" ? [] : platformDomains[platform],
+      query
+    };
+  });
   const run = await pool.query(
     "INSERT INTO lead_search_runs (owner_id, provider, run_status, filters, query_count, started_at) " +
     "VALUES ($1, 'tavily', 'running', $2::jsonb, $3, now()) RETURNING id",
@@ -1964,7 +1971,7 @@ async function handlePublicLeadDiscover(request) {
         const canonicalUrl = canonicalLeadUrl(result.url);
         if (!canonicalUrl || seen.has(canonicalUrl)) continue;
         seen.add(canonicalUrl);
-        const intent = leadIntentFor(result, category);
+        const intent = leadIntentFor(result, group.category);
         if (!intent) continue;
 
         let parsed;
