@@ -222,7 +222,7 @@ async function leadApiRequest(path, options = {}) {
   }, 30000);
   let result = await send();
   if (result.response.status === 401) {
-    token = await getSessionToken(4);
+    token = await getSessionToken(2);
     if (token) result = await send();
   }
   if (!result.response.ok) {
@@ -750,7 +750,7 @@ function isJwtFresh(value, safetyWindowMs = 60000) {
   return expiresAt > Date.now() + safetyWindowMs;
 }
 
-async function getSessionToken(maxAttempts = 4, options = {}) {
+async function getSessionToken(maxAttempts = 2, options = {}) {
   // Neon Auth JWTs are short-lived (15 minutes by default). Never reuse a token
   // that is expired or close to expiry, even while the browser session remains
   // signed in. The /token endpoint issues a fresh API JWT from the session cookie.
@@ -792,8 +792,8 @@ async function loadOverview(days = currentPeriod, options = {}) {
     return;
   }
 
-  if (!options.keepPrevious) {
-    setDataState("loading", "Connecting securely to the live EMB SPARKLY database…", "CONNECTING");
+  if (!options.keepPrevious || !currentOverview) {
+    setDataState("loading", "Signing in securely and loading live business data…", "CONNECTING");
     if (!currentOverview) clearMetricPlaceholders();
   }
 
@@ -844,10 +844,10 @@ async function requireSession() {
     return false;
   }
 
-  // Neon Auth includes the short-lived API JWT on the session object.
-  // Keep it in memory for the first data request; never persist or display it.
-  const accessToken = data.session.access_token;
-  sessionJwt = isJwt(accessToken) ? accessToken : null;
+  // Managed Neon Auth keeps the browser session and API JWT as separate
+  // operations. getSession() confirms sign-in; auth.token() obtains the API JWT.
+  // Start empty so the first protected request uses the supported SDK flow.
+  sessionJwt = null;
 
   const signedInUser = data.user || data.session.user || {};
   const userName = signedInUser.name || signedInUser.email || "EMB SPARKLY";
