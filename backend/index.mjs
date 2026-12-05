@@ -1877,10 +1877,10 @@ async function handlePublicLeadDiscover(request) {
     ALL: "around the world"
   };
   const marketPhrase = marketNames[country] || "the United States";
-  const query = "Find public social posts and community discussions by individual consumers in " + marketPhrase +
-    " who personally want to buy " + categoryTerms[category] +
-    ". Prioritise first-person shopping requests such as I am looking for, I want to buy, where can I buy, does anyone know where to get, who sells, or can anyone recommend a store. " +
-    "Return discussion or question pages where a real person is asking for help finding a product or shop. Do not return editorial articles, SEO listicles, gift guides, product roundups, buying guides, shopping articles, retail catalogues, wholesale or bulk suppliers, or resale advice.";
+  const query = "Public social posts, community questions and forum discussions from people in " + marketPhrase +
+    " who are looking to buy " + categoryTerms[category] +
+    ". Find first-person requests asking where to buy or get these products, who sells them, or asking for shop and product recommendations. " +
+    "Prioritise people expressing their own shopping need. Exclude job searches, wholesale supplier requests, seller advertisements and giveaways.";
   const queries = [{
     platform,
     domains: platform === "all" ? [] : platformDomains[platform],
