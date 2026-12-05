@@ -1226,7 +1226,7 @@ async function handleCustomerReplyDraft(request) {
     }
 
     const brandContext = [
-      "Business: EMB SPARKLY, an online clothing and food-items store.",
+      "Business: EMB SPARKLY, an online fashion and accessories store selling clothing, bags, shoes, chains, jewellery and fashion materials.",
       "The business serves customers in the United States. Do not assume every enquiry is from the United States.",
       "The business is associated with Hillside, New Jersey.",
       "Never invent product availability, prices, discounts, payment methods, delivery fees, dispatch dates or order statuses.",
@@ -1610,8 +1610,37 @@ const LEAD_INTENT_PHRASES = [
   "struggling to find", "wish there was", "wish i could find",
   "what store do you recommend", "which store", "what brand do you recommend",
   "any good stores", "where is a good place", "where's a good place",
-  "need help finding", "does anyone have recommendations"
+  "need help finding", "does anyone have recommendations", "in search of",
+  "where are you buying", "where is everyone buying", "need a new pair",
+  "looking for a place to buy", "does anyone know a good"
 ];
+
+const FASHION_PRODUCT_GROUPS = {
+  clothing: [
+    "clothing", "clothes", "outfit", "outfits", "dress", "dresses", "fashion",
+    "apparel", "wear", "abaya", "modest", "african wear", "ankara", "kaftan",
+    "jacket", "shirt", "shirts", "blouse", "blouses", "gown", "jeans", "trousers",
+    "skirt", "skirts", "tops"
+  ],
+  bags: [
+    "bag", "bags", "handbag", "handbags", "purse", "purses", "tote", "crossbody",
+    "clutch", "backpack", "shoulder bag", "wallet", "wallets"
+  ],
+  shoes: [
+    "shoe", "shoes", "footwear", "sneaker", "sneakers", "heels", "sandals",
+    "boots", "flats", "slippers", "loafers"
+  ],
+  jewelry: [
+    "jewelry", "jewellery", "chain", "chains", "necklace", "necklaces",
+    "bracelet", "bracelets", "earrings", "ring", "rings", "anklet", "pendant",
+    "accessories", "fashion accessories", "wristwatch", "watch"
+  ],
+  fabrics: [
+    "fabric", "fabrics", "textile", "textiles", "material", "materials",
+    "ankara fabric", "lace", "chiffon", "cotton", "satin", "silk", "organza",
+    "denim", "velvet"
+  ]
+};
 
 function leadIntentFor(result, category) {
   const title = String(result.title || "");
@@ -1636,24 +1665,27 @@ function leadIntentFor(result, category) {
       irrelevantPhrases.some((phrase) => lower.includes(phrase))) return null;
 
   const matched = LEAD_INTENT_PHRASES.filter((phrase) => lower.includes(phrase));
-  if (!matched.length) return null;
+  const relevantGroups = category === "all"
+    ? Object.keys(FASHION_PRODUCT_GROUPS)
+    : [category];
+  const categoryMatches = relevantGroups
+    .filter((key) => FASHION_PRODUCT_GROUPS[key])
+    .map((key) => ({
+      category: key,
+      matches: FASHION_PRODUCT_GROUPS[key].filter((term) => lower.includes(term))
+    }))
+    .filter((item) => item.matches.length > 0);
+  if (!categoryMatches.length) return null;
 
-  const productTerms = category === "clothing"
-    ? ["clothing", "clothes", "outfit", "dress", "fashion", "apparel", "bag", "handbag", "wear", "abaya", "modest", "african wear", "ankara", "kaftan", "jacket", "shoes", "fashion accessories"]
-    : category === "food"
-      ? ["food", "groceries", "african food", "nigerian food", "seasoning", "snack", "pantry", "spice", "ingredient", "grocery"]
-      : ["clothing", "clothes", "outfit", "dress", "fashion", "apparel", "bag", "handbag", "wear", "abaya", "modest", "african wear", "ankara", "kaftan", "food", "groceries", "african food", "nigerian food", "seasoning", "snack", "pantry", "spice"];
-  const matchedProducts = productTerms.filter((term) => lower.includes(term));
-  if (!matchedProducts.length) return null;
-
-  const directRequest = /\b(?:i(?:'m| am)?\s+(?:looking for|looking to buy|looking to get|want to buy|need|trying to find|searching for)|where can i\s+(?:buy|get|find|shop)|where do i\s+(?:buy|get|find)|does anyone\s+(?:know|sell|recommend|have)|can anyone recommend|can someone recommend|anyone know where|anyone selling|who sells|please recommend|help me find)\b/i.test(text) ||
+  const directRequest = /\b(?:i(?:'m| am)?\s+(?:looking for|looking to buy|looking to get|want to buy|need|trying to find|searching for)|where can i\s+(?:buy|get|find|shop)|where do i\s+(?:buy|get|find)|does anyone\s+(?:know|sell|recommend|have)|can anyone recommend|can someone recommend|anyone know where|anyone selling|who sells|please recommend|help me find|need a new pair|where are you buying|where is everyone buying)\b/i.test(text) ||
     /^\s*(?:looking for|anyone know|does anyone know|where can i buy|need help finding)\b/i.test(title);
-  const recommendationSignal = /\b(?:recommend|recommendation|recommendations|suggestions|which store|what store|what brand|where do you shop|any good stores|good place to buy)\b/i.test(text);
-  const unmetNeedSignal = /\b(?:can't find|cannot find|hard to find|struggling to find|wish there was|wish i could find|need help finding|need a place to|trying to find|searching for)\b/i.test(text);
+  const recommendationSignal = /\b(?:recommend|recommendation|recommendations|suggestions|which store|what store|what brand|where do you shop|any good stores|good place to buy|does anyone know a good)\b/i.test(text);
+  const unmetNeedSignal = /\b(?:can't find|cannot find|hard to find|struggling to find|wish there was|wish i could find|need help finding|need a place to|trying to find|searching for|in search of)\b/i.test(text);
+  if (!matched.length && !directRequest && !recommendationSignal && !unmetNeedSignal) return null;
 
+  const phrase = matched[0] || (directRequest ? "direct shopping request" : recommendationSignal ? "store recommendation" : "product need");
   let signalType = "product_demand";
   let score = 55;
-  let phrase = matched[0];
   if (directRequest) {
     signalType = "direct_buying_request";
     score = 78;
@@ -1664,19 +1696,23 @@ function leadIntentFor(result, category) {
     signalType = "unmet_product_need";
     score = 62;
   }
-  score = Math.min(95, score + (matchedProducts.length > 1 ? 8 : 0) + (result.page_age ? 4 : 0));
+
+  const matchedProductTerms = [...new Set(categoryMatches.flatMap((item) => item.matches))];
+  const selectedCategory = category === "all"
+    ? categoryMatches.sort((a, b) => b.matches.length - a.matches.length)[0].category
+    : category;
+  score = Math.min(95, score + (matchedProductTerms.length > 1 ? 8 : 0) + (result.page_age ? 4 : 0));
+
   return {
     score,
     phrase,
     reasons: [
       "Demand signal: " + signalType.replaceAll("_", " "),
       "Matched wording: “" + phrase + "”",
-      "Relevant product terms: " + matchedProducts.slice(0, 4).join(", "),
+      "Fashion interests: " + matchedProductTerms.slice(0, 5).join(", "),
       ...(result.page_age ? ["Search index reports freshness: " + result.page_age] : [])
     ],
-    category: category === "all"
-      ? (matchedProducts.some((term) => ["food", "groceries", "african food", "nigerian food", "seasoning", "snack", "pantry", "spice"].includes(term)) ? "food" : "clothing")
-      : category
+    category: selectedCategory
   };
 }
 
@@ -1871,7 +1907,7 @@ async function handlePublicLeadDiscover(request) {
   const country = ["US", "CA", "GB", "AU", "NG", "ALL"].includes(String(body?.country || "ALL").toUpperCase())
     ? String(body?.country || "ALL").toUpperCase()
     : "US";
-  const category = ["clothing", "food", "all"].includes(body?.category) ? body.category : "all";
+  const category = ["all", "clothing", "bags", "shoes", "jewelry", "fabrics"].includes(body?.category) ? body.category : "all";
   const platform = ["all", "facebook", "instagram", "reddit", "web"].includes(body?.platform) ? body.platform : "all";
   const freshness = ["pd", "pw", "pm", "py"].includes(body?.freshness) ? body.freshness : "pw";
   const platformDomains = {
@@ -1881,9 +1917,12 @@ async function handlePublicLeadDiscover(request) {
     web: []
   };
   const categoryTerms = {
-    clothing: "clothing, clothes, outfits, dresses, abayas, handbags and fashion accessories",
-    food: "African food, groceries, food items, seasonings, spices and snacks",
-    all: "clothing, outfits, dresses, abayas, handbags, African food, groceries, seasonings, spices and snacks"
+    all: "clothing, outfits, dresses, bags, handbags, shoes, sneakers, jewelry, chains, necklaces, fashion accessories and fabrics",
+    clothing: "clothing, clothes, outfits, dresses, abayas, shirts, jeans and fashion wear",
+    bags: "bags, handbags, purses, totes, crossbody bags and wallets",
+    shoes: "shoes, footwear, sneakers, heels, sandals, boots and flats",
+    jewelry: "jewelry, jewellery, chains, necklaces, bracelets, earrings, rings and fashion accessories",
+    fabrics: "fashion fabrics, clothing materials, textiles, Ankara, lace, chiffon, cotton, satin and silk"
   };
   const marketNames = {
     US: "the United States",
@@ -1894,8 +1933,8 @@ async function handlePublicLeadDiscover(request) {
     ALL: "around the world"
   };
   const marketPhrase = marketNames[country] || "around the world";
-  const query = "Public consumer discussions and social posts worldwide about shopping for " + categoryTerms[category] +
-    ". Find people asking for product or store recommendations, where to buy items, discussing products they need, or describing difficulty finding products. Include first-person shopping questions, advice requests and public community conversations. Exclude seller advertisements and wholesale or resale sourcing.";
+  const query = "Public shopper discussions worldwide about where to buy " + categoryTerms[category] +
+    ". Find people looking for these fashion products, asking for store or brand recommendations, discussing a product they need, or saying they cannot find a particular item. Include public social conversations, forum questions and first-person shopping requests. Exclude seller advertisements and wholesale or resale sourcing.";
   const queries = [{
     platform,
     domains: platform === "all" ? [] : platformDomains[platform],
