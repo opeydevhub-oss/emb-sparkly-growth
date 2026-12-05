@@ -1877,10 +1877,9 @@ async function handlePublicLeadDiscover(request) {
     ALL: "around the world"
   };
   const marketPhrase = marketNames[country] || "the United States";
-  const query = "Public social posts, community questions and forum discussions from people in " + marketPhrase +
-    " who are looking to buy " + categoryTerms[category] +
-    ". Find first-person requests asking where to buy or get these products, who sells them, or asking for shop and product recommendations. " +
-    "Prioritise people expressing their own shopping need. Exclude job searches, wholesale supplier requests, seller advertisements and giveaways.";
+  const query = "Public posts and forum questions from shoppers in " + marketPhrase +
+    " asking where to buy " + categoryTerms[category] +
+    " or requesting clothing and product store recommendations. Prioritise genuine consumer questions and first-person shopping requests.";
   const queries = [{
     platform,
     domains: platform === "all" ? [] : platformDomains[platform],
