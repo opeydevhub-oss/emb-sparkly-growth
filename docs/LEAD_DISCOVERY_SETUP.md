@@ -36,7 +36,7 @@ The key is not sent to the browser. If you do not add a key, the dashboard remai
 1. Open the [EMB SPARKLY Growth dashboard](https://opeydevhub-oss.github.io/emb-sparkly-growth/).
 2. Sign in and open **Lead discovery**.
 3. The status should read **PUBLIC SEARCH READY** after the API is deployed with the key.
-4. The default is **Worldwide**, all product interests and **Past 30 days**. Choose the United States or another market when you want to narrow discovery.
+4. The default is **Worldwide**, all fashion products and **Past 30 days**. Choose the United States or another market when you want to narrow discovery.
 5. **All sources** runs one broad basic search across the public web, using one credit. Choosing Facebook, Instagram or Reddit runs one basic search restricted to that domain, also using one credit.
 6. Open each original result and verify the post and its context before deciding whether any contact is appropriate.
 
