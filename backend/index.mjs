@@ -1661,10 +1661,6 @@ function containsTerm(haystack, term) {
   let pattern = termPatternCache.get(term);
   if (!pattern) {
     const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const title = String(result.title || "");
-  const description = String(result.description || "");
-  const text = title + " " + description;
-  const lower = text.toLowerCase();");
     pattern = new RegExp("(?<![a-z0-9])" + escaped + "(?![a-z0-9])", "i");
     termPatternCache.set(term, pattern);
   }
