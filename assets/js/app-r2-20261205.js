@@ -205,26 +205,14 @@ const LEAD_STATUS_LABELS = {
 };
 let publicLeadRecords = [];
 let publicLeadStats = {};
+let publicLeadLoadError = null;
 
 async function leadApiRequest(path, options = {}) {
-  if (!apiUrl) throw new Error("The live API address is not configured.");
-  let token = await getSessionToken();
-  if (!token) throw new Error("Your secure session has expired. Please sign in again.");
-  const send = () => fetchJsonWithTimeout(apiUrl + path, {
-    method: options.method || "GET",
-    headers: {
-      Authorization: "Bearer " + token,
-      Accept: "application/json",
-      ...(options.body ? { "Content-Type": "application/json" } : {})
-    },
-    ...(options.body ? { body: JSON.stringify(options.body) } : {}),
-    cache: "no-store"
-  }, 30000);
-  let result = await send();
-  if (result.response.status === 401) {
-    token = await getSessionToken(1, { forceRefresh: true });
-    if (token) result = await send();
-  }
+  const result = await authorizedFetchJson(path, {
+    method: options.method,
+    body: options.body,
+    timeoutMs: 30000
+  });
   if (!result.response.ok) {
     throw new Error(result.payload.error || "Lead service request failed (" + result.response.status + ").");
   }
@@ -278,6 +266,10 @@ function makeLeadElement(tag, className, text) {
 function renderPublicLeadList() {
   const target = document.getElementById("publicLeadList");
   if (!target) return;
+  if (publicLeadLoadError && !publicLeadRecords.length) {
+    renderPublicLeadLoadError(publicLeadLoadError);
+    return;
+  }
   const filter = document.getElementById("leadStatusFilter")?.value || "all";
   const records = filter === "all"
     ? publicLeadRecords
@@ -353,11 +345,25 @@ function renderPublicLeadList() {
   });
 }
 
+function renderPublicLeadLoadError(message) {
+  const target = document.getElementById("publicLeadList");
+  if (!target) return;
+  target.replaceChildren();
+  const failed = makeLeadElement("div", "detail-empty");
+  failed.append(
+    makeLeadElement("strong", "", "Saved prospects could not be loaded"),
+    makeLeadElement("p", "", message + " This is a loading problem, not an empty queue. Use Refresh data to try again.")
+  );
+  target.append(failed);
+  setText("leadListSummary", "Prospect list unavailable");
+}
+
 async function loadPublicLeads() {
   try {
     const payload = await leadApiRequest("/api/leads?limit=150");
     publicLeadRecords = Array.isArray(payload.leads) ? payload.leads : [];
     publicLeadStats = payload.stats || {};
+    publicLeadLoadError = null;
     renderLeadStats(publicLeadStats);
     renderPublicLeadList();
     const ready = Boolean(payload.providerConfigured);
@@ -371,7 +377,13 @@ async function loadPublicLeads() {
       : "Lead queue is ready, but live discovery is waiting for the TAVILY_API_KEY server secret. Do not paste the key into this dashboard.");
   } catch (error) {
     console.error("Lead discovery list could not be loaded:", error);
-    setText("leadSearchMessage", error.message || "Lead discovery data could not be loaded.");
+    const problem = error?.message || "Lead discovery data could not be loaded.";
+    setText("leadSearchMessage", problem);
+    if (!publicLeadRecords.length) {
+      publicLeadLoadError = problem;
+      renderPublicLeadLoadError(problem);
+      setText("opportunityCount", "\u2013");
+    }
   }
 }
 
@@ -399,7 +411,10 @@ async function handleLeadDiscoverySubmit(event) {
     });
     const searchSummary = result.message + " Checked " + leadStatText(result.resultsSeen) +
       " indexed pages; " + leadStatText(result.candidatesFound) + " passed the intent filter. " +
-      "Estimated usage: " + leadStatText(result.queriesRun) + " free credit(s).";
+      "Estimated usage: " + leadStatText(result.queriesRun) + " free credit(s)." +
+      (result.searchesFailed
+        ? " " + leadStatText(result.searchesFailed) + " of " + leadStatText(result.queriesRun) + " searches failed and were skipped."
+        : "");
     if (message) message.textContent = searchSummary;
     await loadPublicLeads();
     showToast((result.leadsAdded || 0) + " new prospects · " + leadStatText(result.resultsSeen) + " pages checked · " + leadStatText(result.queriesRun) + " credit(s).");
@@ -689,8 +704,8 @@ function renderOverview(payload) {
   setText("ordersMetric", formatNumber(metrics.orders));
   setText("revenueMetric", revenue);
   setText("searchImpressionsMetric", formatNumber(metrics.searchImpressions));
-  setText("visitsSource", "Live database");
-  setText("ordersSource", "Live database");
+  setText("visitsSource", "Page views");
+  setText("ordersSource", "Paid orders only");
   setText("revenueSource", "Paid orders only");
   setText("searchSource", metrics.searchImpressions ? "Search data loaded" : "No search records");
   setText("opportunityCount", formatNumber(payload.opportunities?.length || 0));
@@ -750,10 +765,28 @@ function isJwtFresh(value, safetyWindowMs = 60000) {
   return expiresAt > Date.now() + safetyWindowMs;
 }
 
+let tokenRequest = null;
+
 async function getSessionToken(maxAttempts = 1, options = {}) {
   // Reuse only a verified JWT with at least 60 seconds remaining.
   if (!options.forceRefresh && isJwtFresh(sessionJwt)) return sessionJwt;
 
+  // After a 401 the caller passes the token that was rejected. If another
+  // caller has already replaced it with a different fresh token, use that
+  // one instead of requesting yet another.
+  if (options.forceRefresh && options.rejectedToken &&
+      sessionJwt && sessionJwt !== options.rejectedToken && isJwtFresh(sessionJwt)) {
+    return sessionJwt;
+  }
+
+  // One token request at a time. Concurrent callers share the same promise.
+  if (!tokenRequest) {
+    tokenRequest = requestSessionToken(maxAttempts).finally(() => { tokenRequest = null; });
+  }
+  return tokenRequest;
+}
+
+async function requestSessionToken(maxAttempts = 1) {
   let lastError = null;
   const attempts = Math.max(1, Math.min(2, Number(maxAttempts) || 1));
   for (let attempt = 0; attempt < attempts; attempt += 1) {
@@ -778,6 +811,31 @@ async function getSessionToken(maxAttempts = 1, options = {}) {
   const detail = lastError?.message || "Neon Auth returned no token.";
   console.error("Neon Auth API token could not be refreshed:", detail);
   throw new Error("Could not obtain a usable Neon Auth API token. " + detail);
+}
+
+// One authenticated request path for every Growth API call: attach the token,
+// and on a 401 fetch a replacement once and retry once.
+async function authorizedFetchJson(path, options = {}) {
+  if (!apiUrl) throw new Error("The live API address is not configured.");
+  let token = await getSessionToken();
+  if (!token) throw new Error("Your secure session is not ready. Please sign in again.");
+  const hasBody = options.body !== undefined;
+  const send = (bearer) => fetchJsonWithTimeout(apiUrl + path, {
+    method: options.method || "GET",
+    headers: {
+      Authorization: "Bearer " + bearer,
+      Accept: "application/json",
+      ...(hasBody ? { "Content-Type": "application/json" } : {})
+    },
+    ...(hasBody ? { body: typeof options.body === "string" ? options.body : JSON.stringify(options.body) } : {}),
+    cache: "no-store"
+  }, options.timeoutMs || 15000);
+  let result = await send(token);
+  if (result.response.status === 401) {
+    token = await getSessionToken(1, { forceRefresh: true, rejectedToken: token });
+    if (token) result = await send(token);
+  }
+  return result;
 }
 
 function clearMetricPlaceholders() {
@@ -817,7 +875,7 @@ async function loadOverview(days = currentPeriod, options = {}) {
 
     let result = await request();
     if (result.response.status === 401) {
-      token = await getSessionToken(1, { forceRefresh: true });
+      token = await getSessionToken(1, { forceRefresh: true, rejectedToken: token });
       if (token) result = await request();
     }
     const { response, payload } = result;
@@ -950,20 +1008,10 @@ async function connectGoogleSearchConsole() {
 
   try {
     if (!apiUrl) throw new Error("The live API address is not configured.");
-    const token = await getSessionToken();
-    if (!token) throw new Error("Your secure session is not ready. Please sign in again.");
-
-    const response = await fetch(apiUrl + "/google/oauth/start", {
+    const { response, payload } = await authorizedFetchJson("/google/oauth/start", {
       method: "POST",
-      headers: {
-        Authorization: "Bearer " + token,
-        "Content-Type": "application/json",
-        Accept: "application/json"
-      },
-      body: "{}",
-      cache: "no-store"
+      body: {}
     });
-    const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.error || "Google Search Console connection could not start.");
     if (!payload.authorizeUrl) throw new Error("Google did not return an authorisation link.");
 
@@ -1003,20 +1051,11 @@ async function syncGoogleSearchConsole() {
 
   try {
     if (!apiUrl) throw new Error("The live API address is not configured.");
-    const token = await getSessionToken();
-    if (!token) throw new Error("Your secure session has expired. Please sign in again.");
-
-    const response = await fetch(apiUrl + "/api/google-search-console/sync", {
+    const { response, payload } = await authorizedFetchJson("/api/google-search-console/sync", {
       method: "POST",
-      headers: {
-        Authorization: "Bearer " + token,
-        "Content-Type": "application/json",
-        Accept: "application/json"
-      },
-      body: JSON.stringify({ days: currentPeriod }),
-      cache: "no-store"
+      body: { days: currentPeriod },
+      timeoutMs: 120000
     });
-    const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.error || "Search Console sync failed (" + response.status + ").");
 
     if (message) {
@@ -1093,20 +1132,11 @@ async function syncMetaInsights() {
 
   try {
     if (!apiUrl) throw new Error("The live API address is not configured.");
-    const token = await getSessionToken();
-    if (!token) throw new Error("Your secure session has expired. Please sign in again.");
-
-    const response = await fetch(apiUrl + "/api/meta/sync", {
+    const { response, payload } = await authorizedFetchJson("/api/meta/sync", {
       method: "POST",
-      headers: {
-        Authorization: "Bearer " + token,
-        "Content-Type": "application/json",
-        Accept: "application/json"
-      },
-      body: JSON.stringify({ days: currentPeriod }),
-      cache: "no-store"
+      body: { days: currentPeriod },
+      timeoutMs: 120000
     });
-    const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.error || "Meta insights sync failed (" + response.status + ").");
 
     if (message) {
@@ -1164,20 +1194,10 @@ async function connectMeta() {
 
   try {
     if (!apiUrl) throw new Error("The live API address is not configured in this dashboard build.");
-    const token = await getSessionToken();
-    if (!token) throw new Error("Your secure session token is not ready. Please sign out and sign in again.");
-
-    const response = await fetch(apiUrl + "/meta/oauth/start", {
+    const { response, payload } = await authorizedFetchJson("/meta/oauth/start", {
       method: "POST",
-      headers: {
-        Authorization: "Bearer " + token,
-        "Content-Type": "application/json",
-        Accept: "application/json"
-      },
-      body: "{}",
-      cache: "no-store"
+      body: {}
     });
-    const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.error || `Meta connection could not be started (${response.status}).`);
     if (!payload.authorizeUrl) throw new Error("Meta did not return an authorisation link.");
 
@@ -1290,19 +1310,7 @@ let customerEngagement = null;
 let selectedConversationId = null;
 
 async function engagementApi(path, method = "GET", body = undefined) {
-  if (!apiUrl) throw new Error("The live API address is not configured.");
-  const token = await getSessionToken();
-  if (!token) throw new Error("Your secure session is not ready. Please sign in again.");
-  const { response, payload } = await fetchJsonWithTimeout(apiUrl + path, {
-    method,
-    headers: {
-      Authorization: "Bearer " + token,
-      Accept: "application/json",
-      ...(body === undefined ? {} : { "Content-Type": "application/json" })
-    },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    cache: "no-store"
-  });
+  const { response, payload } = await authorizedFetchJson(path, { method, body });
   if (!response.ok) {
     const error = new Error(payload.error || "Customer engagement request failed.");
     error.code = payload.code || "";
@@ -1683,7 +1691,10 @@ async function initDashboard() {
   document.getElementById("connectGoogleSearchButton")?.addEventListener("click", handleGoogleSearchAction);
   document.getElementById("syncGoogleSearchButton")?.addEventListener("click", syncGoogleSearchConsole);
   document.getElementById("connectButton")?.addEventListener("click", () => navigateTo("connections"));
-  document.getElementById("refreshButton")?.addEventListener("click", () => loadOverview(currentPeriod));
+  document.getElementById("refreshButton")?.addEventListener("click", () => {
+    loadOverview(currentPeriod);
+    loadPublicLeads();
+  });
   document.getElementById("exportButton")?.addEventListener("click", exportReport);
 
   const dateLabel = document.getElementById("todayLabel");
