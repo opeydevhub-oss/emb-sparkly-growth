@@ -1935,18 +1935,19 @@ async function handlePublicLeadDiscover(request) {
   const discoveryCategories = category === "all"
     ? Object.keys(categoryTerms)
     : [category];
-  const queries = discoveryCategories.map((searchCategory) => {
-    const products = categoryTerms[searchCategory];
-    const query = "People in " + marketPhrase + " asking online where to buy " + products +
-      ", looking for these products, asking for store or brand recommendations, or discussing a product they need or cannot find. " +
-      "Find public social posts, community questions and forum discussions from shoppers. Exclude product roundups, gift guides, seller advertisements and wholesale or resale sourcing.";
-    return {
-      platform,
-      category: searchCategory,
-      domains: platform === "all" ? [] : platformDomains[platform],
-      query
-    };
-  });
+  const focusedQueries = {
+    clothing: "where to buy clothes, looking for outfits, clothing store recommendations",
+    bags: "where to buy a handbag, looking for bags, handbag recommendations",
+    shoes: "where to buy shoes, looking for sneakers, footwear recommendations",
+    jewelry: "where to buy jewelry, looking for chains, necklace recommendations",
+    fabrics: "where to buy fabric, looking for Ankara lace, clothing material recommendations"
+  };
+  const queries = discoveryCategories.map((searchCategory) => ({
+    platform,
+    category: searchCategory,
+    domains: platform === "all" ? [] : platformDomains[platform],
+    query: focusedQueries[searchCategory]
+  }));
   const run = await pool.query(
     "INSERT INTO lead_search_runs (owner_id, provider, run_status, filters, query_count, started_at) " +
     "VALUES ($1, 'tavily', 'running', $2::jsonb, $3, now()) RETURNING id",
