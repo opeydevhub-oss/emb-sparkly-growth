@@ -2,7 +2,7 @@ name: Verify Growth dashboard build
 
 on:
   push:
-    branches: [main]
+    branches: [main, "fix/emb-growth-20261205-review"]
   workflow_dispatch:
 
 permissions:
@@ -17,6 +17,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      - name: Check backend module syntax
+        run: node --check backend/index.mjs
+
+      - name: Check dashboard script syntax
+        run: node --check assets/js/app-r2-20261205.js
 
       - name: Install dependencies
         run: npm install
