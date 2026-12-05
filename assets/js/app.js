@@ -1176,14 +1176,31 @@ function handleMetaOAuthReturn() {
 
 async function signOut() {
   const button = document.getElementById("signOutButton");
-  if (button) button.disabled = true;
+  if (button?.dataset.signingOut === "true") return;
+
+  const originalLabel = button?.textContent || "Sign out";
+  if (button) {
+    button.dataset.signingOut = "true";
+    button.disabled = true;
+    button.textContent = "Signing out…";
+  }
+
   try {
-    const { error } = await auth.signOut();
-    if (error) throw error;
+    const result = await withTimeout(
+      auth.signOut(),
+      8000,
+      "The sign-out service did not respond within 8 seconds. Check your connection and try again."
+    );
+    if (result?.error) throw result.error;
+    sessionJwt = null;
     window.location.replace("./login.html");
   } catch (error) {
+    if (button) {
+      button.disabled = false;
+      button.textContent = originalLabel;
+      delete button.dataset.signingOut;
+    }
     showToast(error?.message || "Could not sign out. Please try again.");
-    if (button) button.disabled = false;
   }
 }
 
@@ -1568,6 +1585,14 @@ function bindNavigation() {
 }
 
 async function initDashboard() {
+  // Bind sign-out before the first network/session check. If Neon Auth is slow,
+  // the user can still invoke sign-out instead of waiting for dashboard startup.
+  const signOutButton = document.getElementById("signOutButton");
+  signOutButton?.addEventListener("click", (event) => {
+    event.preventDefault();
+    void signOut();
+  });
+
   const hasSession = await requireSession();
   if (!hasSession) return;
 
@@ -1596,7 +1621,6 @@ async function initDashboard() {
   document.getElementById("connectButton")?.addEventListener("click", () => navigateTo("connections"));
   document.getElementById("refreshButton")?.addEventListener("click", () => loadOverview(currentPeriod));
   document.getElementById("exportButton")?.addEventListener("click", exportReport);
-  document.getElementById("signOutButton")?.addEventListener("click", signOut);
 
   const dateLabel = document.getElementById("todayLabel");
   if (dateLabel) {
