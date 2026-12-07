@@ -434,24 +434,20 @@
     }, 15000);
   </script>
   <script>
-    // Remove old offline app shells so this release cannot be shadowed by stale JS.
-    (function clearOldGrowthShell() {
-      try {
-        if ("serviceWorker" in navigator) {
-          navigator.serviceWorker.getRegistrations().then(function (registrations) {
-            registrations.forEach(function (registration) { registration.unregister(); });
-          }).catch(function () {});
-        }
-        if ("caches" in window) {
-          caches.keys().then(function (keys) {
-            return Promise.all(keys.filter(function (key) {
-              return key.indexOf("emb-growth-shell-") === 0;
-            }).map(function (key) { return caches.delete(key); }));
-          }).catch(function () {});
-        }
-      } catch (_) {}
+    // Register the static app shell only. Authenticated API data is never cached.
+    (function registerGrowthAppShell() {
+      if (!("serviceWorker" in navigator) || window.location.protocol !== "https:") return;
+      window.addEventListener("load", function () {
+        navigator.serviceWorker.register("./service-worker.js", { scope: "./" })
+          .then(function (registration) {
+            registration.update().catch(function () {});
+          })
+          .catch(function (error) {
+            console.warn("Growth app shell registration failed:", error);
+          });
+      });
     })();
-  </script>
+  </script>t>
   <script type="module" src="./assets/js/app-r2-20261205.js"></script>
 </body>
 </html>
