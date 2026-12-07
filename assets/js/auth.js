@@ -16,39 +16,17 @@ function isJwt(value) {
 }
 
 export async function getJWTToken() {
-  // Force a real /get-session request so Neon Auth can attach the fresh
-  // set-auth-jwt response header. The SDK copies that header into session.token.
-  const sessionResult = await auth.getSession({
-    fetchOptions: {
-      headers: { "X-Force-Fetch": "true" }
-    }
-  });
-  const sessionToken = sessionResult?.data?.session?.token;
-  if (isJwt(sessionToken)) return sessionToken;
+  // Neon Auth's public Better Auth client exposes the JWT endpoint as
+  // auth.token(). Do not call getJWTToken() on createAuthClient(): that helper
+  // belongs to NeonAuth's internal wrapper, not the public client returned here.
+  const result = await auth.token();
+  if (result?.error) {
+    throw new Error(result.error.message || "Neon Auth could not issue an API JWT.");
+  }
 
-  // Fallback to Better Auth's documented JWT endpoint. This avoids relying
-  // on a possibly cached session object when the header was not surfaced.
-  const response = await fetch(authUrl + "/token", {
-    method: "GET",
-    credentials: "include",
-    cache: "no-store",
-    headers: { Accept: "application/json" }
-  });
-  const raw = await response.text();
-  let payload = {};
-  if (raw) {
-    try {
-      payload = JSON.parse(raw);
-    } catch {
-      throw new Error("Neon Auth returned an unreadable JWT response (HTTP " + response.status + ").");
-    }
-  }
-  if (!response.ok) {
-    throw new Error("Neon Auth could not issue an API JWT (HTTP " + response.status + ").");
-  }
-  const token = payload?.token;
+  const token = result?.data?.token;
   if (!isJwt(token)) {
-    throw new Error("Neon Auth's token endpoint did not return a valid JWT. Check the JWT plugin configuration.");
+    throw new Error("Neon Auth's token endpoint did not return a valid JWT. Check the signed-in session and JWT plugin.");
   }
   return token;
 }
