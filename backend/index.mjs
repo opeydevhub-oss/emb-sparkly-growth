@@ -1243,26 +1243,26 @@ async function handleGrowthInsightsGenerate(request) {
     const catalogue = await catalogueResponse.json().catch(() => ({}));
     if (!catalogueResponse.ok) return aiGatewayError(request, catalogueResponse.status, catalogue);
 
-    // Neon AI Gateway's OpenAI-compatible catalogue does not guarantee an
-    // enabled boolean on every model record. Select by text output capability.
-    const textModels = (Array.isArray(catalogue.data) ? catalogue.data : [])
-      .filter((item) => typeof item?.id === "string" &&
-        (item?.architecture?.output_modalities || []).includes("text"));
+    // The OpenAI-compatible /v1/models catalogue guarantees model IDs,
+    // but provider metadata such as enabled and architecture may be absent.
+    // Prefer documented Neon models by ID, then fall back to the first listed ID.
+    const availableModels = (Array.isArray(catalogue.data) ? catalogue.data : [])
+      .filter((item) => typeof item?.id === "string" && item.id.length > 0);
     const preferredModels = [
+      "gpt-oss-120b",
       "gpt-5-6-sol",
       "claude-sonnet-5",
-      "gpt-oss-120b",
       "kimi-k3",
       "glm-5-2",
       "gpt-5-mini",
       "claude-haiku-4-5",
       "gemini-3-flash"
     ];
-    const model = preferredModels.find((id) => textModels.some((item) => item.id === id)) ||
-      textModels[0]?.id;
+    const model = preferredModels.find((id) => availableModels.some((item) => item.id === id)) ||
+      availableModels[0]?.id;
     if (!model) {
       return json(request, {
-        error: "The AI Gateway catalogue returned no models with text output capability.",
+        error: "The AI Gateway returned no available model IDs.",
         code: "AI_MODEL_UNAVAILABLE"
       }, 503);
     }
