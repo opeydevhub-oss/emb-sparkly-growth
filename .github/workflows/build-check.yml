@@ -2,7 +2,7 @@ name: Verify Growth dashboard build
 
 on:
   push:
-    branches: [main, "fix/emb-growth-20261205-review"]
+    branches: [main, "fix/emb-growth-20261205-review", "feature/campaign-planner-pwa-20261207"]
   workflow_dispatch:
 
 permissions:
