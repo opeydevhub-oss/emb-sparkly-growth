@@ -1145,21 +1145,6 @@ async function handleCustomerConversationCreate(request) {
   }
 }
 
-function aiGatewayError(request, status, payload) {
-  const reason = payload?.error?.unavailable_reason || payload?.unavailable_reason || "";
-  if (status === 403 && reason === "paid_plan_required") {
-    return json(request, {
-      error: "AI Gateway credits are not enabled for this Neon account yet.",
-      code: "AI_GATEWAY_CREDITS_REQUIRED"
-    }, 402);
-  }
-  if (status === 401 || status === 403) {
-    return json(request, { error: "The AI Gateway is not authorised for this branch.", code: "AI_GATEWAY_UNAUTHORISED" }, 503);
-  }
-  return json(request, { error: "The AI reply service is temporarily unavailable.", code: "AI_GATEWAY_UNAVAILABLE" }, 502);
-}
-
-
 function buildRuleBasedGrowthInsights(snapshot) {
   const events = Object.fromEntries(
     (snapshot.storefront_events_excluding_test_campaigns || [])
