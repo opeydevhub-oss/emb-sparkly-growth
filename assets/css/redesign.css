@@ -1,0 +1,60 @@
+/* EMB SPARKLY Growth visual layer. Functional markup and application logic remain unchanged. */
+:root {
+  --canvas: #f3f5f4; --surface: #fff; --line: #d9e0dc; --ink: #14241e; --muted: #5d6e66;
+  --forest: #103b2e; --gold: #c59a3d;
+  --display: "Bricolage Grotesque", system-ui, sans-serif;
+  font-family: "Instrument Sans", system-ui, sans-serif;
+}
+body { font-size: 15px; -webkit-font-smoothing: antialiased; }
+h1, h2, h3, .metric-value, .brand-copy strong, .support-card strong { font-family: var(--display) !important; letter-spacing: -.02em; }
+.welcome-row h1 { font-size: clamp(30px, 5vw, 46px); font-weight: 600; line-height: 1.05; }
+.period { color: var(--gold); }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.sidebar, html[data-theme="dark"] .sidebar { background: #0d2f25; border: 0; }
+.sidebar .brand-copy strong, .sidebar .profile-row strong { color: #fff; font-size: 13px; }
+.sidebar .brand-copy small, .sidebar .profile-row small, .sidebar .workspace-label { color: #93b0a3; }
+.brand-mark { border-radius: 50%; background: var(--gold); color: #0d2f25; }
+.workspace-label { display: none; }
+.sidebar .nav-link { color: #b8ccc2; border-radius: 6px; position: relative; }
+.sidebar .nav-link:hover { background: #ffffff0d; color: #fff; }
+.sidebar .nav-link.active { background: #ffffff14; color: #fff; }
+.nav-link::before { content: ""; position: absolute; left: 0; top: 50%; width: 3px; height: 0; background: var(--gold); transform: translateY(-50%); transition: height .22s ease; }
+.nav-link.active::before { height: 22px; }
+.sidebar .nav-icon, .sidebar .nav-link.active .nav-icon { color: inherit; opacity: .75; }
+.sidebar .nav-count { background: #ffffff1a; color: #fff; }
+.support-card { display: none; }
+.sidebar .profile-row { border-color: #ffffff1f; }
+.topbar { box-shadow: none; border-bottom: 1px solid var(--line); }
+.eyebrow { text-transform: lowercase; letter-spacing: 0; font-size: 13px; font-weight: 500; color: var(--muted); }
+.eyebrow::first-letter { text-transform: uppercase; }
+.panel-kicker, .sparkle-mark { display: none; }
+.panel { border-radius: 12px; box-shadow: none; border-color: var(--line); }
+.panel-heading h3 { font-size: 18px; }
+.section-heading h2 { font-size: 22px; }
+.metric-grid { gap: 1px; background: var(--line); border: 1px solid var(--line); border-top: 3px solid var(--forest); border-radius: 0 0 12px 12px; overflow: hidden; }
+.metric-card, html[data-theme="dark"] .metric-card { border: 0; border-radius: 0; box-shadow: none; }
+.metric-value { font-size: clamp(26px, 3vw, 36px); font-weight: 600; font-variant-numeric: tabular-nums; }
+.metric-symbol { display: none; }
+.metric-grid-three { gap: 1px; }
+.button, .auth-submit, .signout-button { border-radius: 7px; font-weight: 600; transition: background-color .15s, transform .1s; }
+.button:active, .auth-submit:active { transform: scale(.98); }
+.button-primary, .auth-submit { background: var(--forest); box-shadow: none; }
+.button-primary:hover, .auth-submit:hover { background: #1b5a46; }
+input, select, textarea { border-radius: 7px !important; }
+.workspace-view.is-active { animation: settle .35s cubic-bezier(.2,.7,.3,1); }
+@keyframes settle { from { opacity: 0; transform: translateY(8px); } }
+.auth-aside { background: #0d2f25; }
+.auth-hero h1 { font-weight: 600; line-height: 1.02; }
+.auth-hero h1 span { color: inherit; font: inherit; }
+.auth-kicker, .auth-aside-foot span { display: none; }
+.auth-card { box-shadow: none; }
+html[data-theme="dark"] { color-scheme: dark; --canvas: #0f1a16; --surface: #16241f; --line: #2a3b34; --ink: #e3ece7; --muted: #99ada3; }
+html[data-theme="light"] { color-scheme: light; }
+html[data-theme="dark"] .metric-grid { border-top-color: var(--gold); }
+html[data-theme="dark"] .auth-main, html[data-theme="dark"] .auth-card { background: var(--canvas); color: var(--ink); }
+html[data-theme="dark"] .auth-card :is(h2, label, strong, .auth-tab, .auth-back) { color: var(--ink); }
+html[data-theme="dark"] .auth-card :is(.auth-intro, .auth-note, .auth-message) { color: var(--muted); }
+html[data-theme="dark"] .auth-tabs, html[data-theme="dark"] .auth-field input { background: var(--surface); border-color: var(--line); color: var(--ink); }
+html[data-theme="dark"] .auth-tab.active { background: var(--line); }
+html[data-theme="dark"] :is(.button-primary, .auth-submit) { background: #d4ac52; border-color: #d4ac52; color: #0f1a16; }
+@media (prefers-reduced-motion: reduce) { .workspace-view.is-active { animation: none; } .nav-link::before { transition: none; } }
