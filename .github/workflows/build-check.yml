@@ -1,6 +1,8 @@
 name: Verify Growth dashboard build
 
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: [main, "fix/emb-growth-20261205-review", "feature/campaign-planner-pwa-20261207"]
   workflow_dispatch:
@@ -22,7 +24,7 @@ jobs:
         run: node --check backend/index.mjs
 
       - name: Check dashboard script syntax
-        run: node --check assets/js/app-r2-20261205.js
+        run: node --check assets/js/app.js
 
       - name: Install dependencies
         run: npm install
