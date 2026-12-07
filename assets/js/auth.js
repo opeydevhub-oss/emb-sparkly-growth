@@ -10,8 +10,8 @@ if (!authUrl) {
 // JWT issuance and sign-out.
 export const auth = createAuthClient(authUrl);
 
-// Use Neon's documented SDK token method. Do not read an API JWT from
-// getSession().session.access_token or call the Auth /token route manually.
+// Neon JS exposes getJWTToken() on the client. It resolves directly to the
+// JWT string (or null); it does not use the Better Auth token() response shape.
 export async function getJWTToken() {
   let timer;
   const timeout = new Promise((_, reject) => {
@@ -22,10 +22,7 @@ export async function getJWTToken() {
   });
 
   try {
-    const result = await Promise.race([auth.token(), timeout]);
-    if (result?.error) throw result.error;
-
-    const token = result?.data?.token;
+    const token = await Promise.race([auth.getJWTToken(), timeout]);
     if (typeof token !== "string" || token.split(".").length !== 3) {
       throw new Error("Neon Auth did not return a valid API token. Check the production JWT configuration.");
     }
