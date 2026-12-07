@@ -1574,7 +1574,7 @@ async function handlePublicStorefrontEvent(request) {
       "VALUES ('storefront', 'EMB SPARKLY Store', 'https://embsparkly.com/', 'connected', now(), " +
       "'{\"source\":\"first_party_storefront_tracker\",\"events_enabled\":true,\"orders_sync\":\"pending\"}'::jsonb) " +
       "ON CONFLICT (provider, external_account_id) DO UPDATE SET status = 'connected', last_synced_at = now(), " +
-      "last_error = NULL, metadata = connected_accounts.metadata || EXCLUDED.metadata, updated_at = now()"
+      "last_error = NULL, metadata = connected_accounts.metadata || (EXCLUDED.metadata - 'orders_sync'), updated_at = now()"
     );
 
     return json(request, {
