@@ -1651,6 +1651,9 @@ async function handleSupabaseOrderSync(request) {
     : "";
   const total = Number(order?.total);
   const orderedAt = typeof order?.created_at === "string" ? new Date(order.created_at) : null;
+  const utmSource = cleanStorefrontText(order?.utm_source, 100);
+  const utmMedium = cleanStorefrontText(order?.utm_medium, 100);
+  const utmCampaign = cleanStorefrontText(order?.utm_campaign, 120);
 
   if (
     !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(externalOrderId) ||
@@ -1702,7 +1705,16 @@ async function handleSupabaseOrderSync(request) {
         mappedPaymentStatus,
         total,
         orderedAt.toISOString(),
-        JSON.stringify({ source_project: "embsparkly_supabase", automatic_sync: true, source_status: status, source_payment_status: paymentStatus, normalized_payment_status: mappedPaymentStatus })
+        JSON.stringify({
+          source_project: "embsparkly_supabase",
+          automatic_sync: true,
+          source_status: status,
+          source_payment_status: paymentStatus,
+          normalized_payment_status: mappedPaymentStatus,
+          utm_source: utmSource,
+          utm_medium: utmMedium,
+          utm_campaign: utmCampaign
+        })
       ]
     );
     const growthOrderId = savedOrder.rows[0].id;
@@ -2321,7 +2333,12 @@ async function handleCampaignList(request) {
       "COALESCE(events.page_views, 0)::int AS page_views, " +
       "COALESCE(events.product_views, 0)::int AS product_views, " +
       "COALESCE(events.add_to_cart, 0)::int AS add_to_cart, " +
-      "COALESCE(events.checkout_starts, 0)::int AS checkout_starts " +
+      "COALESCE(events.checkout_starts, 0)::int AS checkout_starts, " +
+      "COALESCE(attributed_orders.order_count, 0)::int AS attributed_orders, " +
+      "COALESCE(attributed_orders.paid_orders, 0)::int AS paid_orders, " +
+      "COALESCE(attributed_orders.paid_revenue, '0.00') AS paid_revenue, " +
+      "COALESCE(attributed_orders.pending_orders, 0)::int AS pending_orders, " +
+      "attributed_orders.currency AS attributed_currency " +
       "FROM campaigns c LEFT JOIN LATERAL (" +
       " SELECT count(*) FILTER (WHERE event_name = 'page_view') AS page_views, " +
       " count(*) FILTER (WHERE event_name = 'product_view') AS product_views, " +
@@ -2329,7 +2346,16 @@ async function handleCampaignList(request) {
       " count(*) FILTER (WHERE event_name = 'checkout_start') AS checkout_starts " +
       " FROM website_events WHERE campaign = c.metadata->>'utm_campaign' " +
       " AND occurred_at >= now() - interval '90 days' " +
-      ") events ON true ORDER BY c.updated_at DESC, c.created_at DESC LIMIT 100"
+      ") events ON true LEFT JOIN LATERAL (" +
+      " SELECT count(*)::int AS order_count, " +
+      " count(*) FILTER (WHERE payment_status = 'paid' AND order_status NOT IN ('cancelled', 'refunded'))::int AS paid_orders, " +
+      " count(*) FILTER (WHERE payment_status NOT IN ('paid', 'refunded', 'failed') AND order_status NOT IN ('cancelled', 'refunded'))::int AS pending_orders, " +
+      " coalesce(sum(total) FILTER (WHERE payment_status = 'paid' AND order_status NOT IN ('cancelled', 'refunded')), 0)::numeric(14,2)::text AS paid_revenue, " +
+      " max(currency) AS currency " +
+      " FROM orders WHERE source = 'supabase' " +
+      " AND metadata->>'utm_campaign' = c.metadata->>'utm_campaign' " +
+      ") attributed_orders ON true " +
+      "ORDER BY c.updated_at DESC, c.created_at DESC LIMIT 100"
     );
     const totals = await pool.query(
       "SELECT count(*)::int AS total, " +
@@ -2343,7 +2369,7 @@ async function handleCampaignList(request) {
       campaigns: result.rows,
       totals: totals.rows[0] || { total: 0, drafts: 0, pending_approval: 0, approved_or_running: 0 },
       reportingWindowDays: 90,
-      reportingNote: "Counts include only EMB SPARKLY website events carrying the campaign's UTM tag. They do not represent Meta ad impressions, spend or attributed sales."
+      reportingNote: "Website activity counts include only events carrying the campaign's UTM tag. Paid orders and revenue are attributed only when a future checkout preserves the same UTM tag and Stripe confirms payment. Historical orders are not retroactively attributed; this is not Meta ad spend or platform attribution."
     });
   } catch (error) {
     console.error("Campaign list failed", { code: error?.code || "UNKNOWN" });
