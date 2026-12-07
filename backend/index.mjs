@@ -1689,7 +1689,7 @@ async function handleSupabaseOrderSync(request) {
         mappedPaymentStatus,
         total,
         orderedAt.toISOString(),
-        JSON.stringify({ source_project: "embsparkly_supabase", automatic_sync: true, source_status: status })
+        JSON.stringify({ source_project: "embsparkly_supabase", automatic_sync: true, source_status: status, source_payment_status: paymentStatus, normalized_payment_status: mappedPaymentStatus })
       ]
     );
     const growthOrderId = savedOrder.rows[0].id;
@@ -1720,7 +1720,11 @@ async function handleSupabaseOrderSync(request) {
     await client.query("ROLLBACK").catch(() => {});
     console.error("Supabase order sync failed", {
       code: error?.code || "UNKNOWN",
-      message: error?.message || "Database error"
+      message: error?.message || "Database error",
+      sourceOrderStatus: status,
+      mappedOrderStatus: mappedStatus,
+      sourcePaymentStatus: paymentStatus,
+      mappedPaymentStatus
     });
     return json(request, { error: "Order could not be synced" }, 500);
   } finally {
