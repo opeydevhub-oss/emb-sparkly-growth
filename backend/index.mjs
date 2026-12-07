@@ -1243,14 +1243,28 @@ async function handleGrowthInsightsGenerate(request) {
     const catalogue = await catalogueResponse.json().catch(() => ({}));
     if (!catalogueResponse.ok) return aiGatewayError(request, catalogueResponse.status, catalogue);
 
-    const enabledModels = (Array.isArray(catalogue.data) ? catalogue.data : [])
-      .filter((model) => model?.enabled === true &&
-        (model?.architecture?.output_modalities || []).includes("text"));
-    const preferredModels = ["gemini-3-flash", "gpt-5-mini", "claude-haiku-4-5"];
-    const model = preferredModels.find((id) => enabledModels.some((item) => item.id === id)) ||
-      enabledModels[0]?.id;
+    // The OpenAI-compatible /v1/models catalogue guarantees model IDs,
+    // but provider metadata such as enabled and architecture may be absent.
+    // Prefer documented Neon models by ID, then fall back to the first listed ID.
+    const availableModels = (Array.isArray(catalogue.data) ? catalogue.data : [])
+      .filter((item) => typeof item?.id === "string" && item.id.length > 0);
+    const preferredModels = [
+      "gpt-oss-120b",
+      "gpt-5-6-sol",
+      "claude-sonnet-5",
+      "kimi-k3",
+      "glm-5-2",
+      "gpt-5-mini",
+      "claude-haiku-4-5",
+      "gemini-3-flash"
+    ];
+    const model = preferredModels.find((id) => availableModels.some((item) => item.id === id)) ||
+      availableModels[0]?.id;
     if (!model) {
-      return json(request, { error: "No text-generation model is enabled for this AI Gateway.", code: "AI_MODEL_UNAVAILABLE" }, 503);
+      return json(request, {
+        error: "The AI Gateway returned no available model IDs.",
+        code: "AI_MODEL_UNAVAILABLE"
+      }, 503);
     }
 
     const completionResponse = await fetch(gatewayBase + "/v1/chat/completions", {
