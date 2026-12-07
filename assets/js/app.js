@@ -1651,7 +1651,7 @@ async function handleDraftReply() {
     await loadCustomerEngagement();
     await loadOverview(currentPeriod, { keepPrevious: true });
   } catch (error) {
-    showToast(error?.message || "An AI reply could not be prepared.");
+    showToast(error?.message || "A reply suggestion could not be prepared.");
   } finally {
     button.disabled = !selectedConversationId;
     button.textContent = "Draft reply suggestion";
