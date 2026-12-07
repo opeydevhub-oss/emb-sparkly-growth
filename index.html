@@ -286,9 +286,58 @@
         </section>
 
         <section class="workspace-view" id="campaigns" data-view="campaigns" hidden aria-labelledby="campaignsTitle">
-          <div class="view-heading"><div><div class="eyebrow">MARKETING WORKSPACE</div><h1 id="campaignsTitle">Campaigns</h1><p>Plan promotions and keep campaign activity organised.</p></div><span class="view-count">WORKSPACE</span></div>
-          <div class="campaign-intro panel"><div class="campaign-icon">◫</div><div><h3>Your campaign desk</h3><p>This area is ready for campaign planning. Campaign creation, scheduling and performance tracking have not yet been connected to the live backend, so no campaign records are being shown as real.</p><button class="button button-primary view-action" type="button" data-view-link="connections">Connect business sources</button></div></div>
-          <div class="bottom-grid campaign-tiles"><article class="panel"><div class="eyebrow">01 · PLANNING</div><h3>Campaign briefs</h3><p>Define the offer, audience, dates and success measures before a campaign is prepared.</p><span class="feature-state">Setup pending</span></article><article class="panel"><div class="eyebrow">02 · APPROVAL</div><h3>Review before launch</h3><p>Campaign content and spend should remain under owner approval.</p><span class="feature-state">Approval-first workflow</span></article><article class="panel"><div class="eyebrow">03 · REPORTING</div><h3>Campaign performance</h3><p>Performance reporting will appear when campaign sources and daily records are connected.</p><span class="feature-state">Awaiting data connection</span></article></div>
+          <div class="view-heading">
+            <div><div class="eyebrow">MARKETING WORKSPACE</div><h1 id="campaignsTitle">Campaigns</h1><p>Plan promotions, prepare approval-ready briefs and measure tagged store activity.</p></div>
+            <span class="view-count" id="campaignPageCount">0 plans</span>
+          </div>
+
+          <div class="campaign-summary-grid">
+            <article class="metric-card"><div class="metric-top"><span>Campaign plans</span><span class="metric-symbol green">◫</span></div><div class="metric-value" id="campaignTotal">0</div><div class="metric-foot">Saved in this workspace</div></article>
+            <article class="metric-card"><div class="metric-top"><span>Drafts</span><span class="metric-symbol gold">✎</span></div><div class="metric-value" id="campaignDrafts">0</div><div class="metric-foot">Not submitted for approval</div></article>
+            <article class="metric-card"><div class="metric-top"><span>Awaiting approval</span><span class="metric-symbol gold">◎</span></div><div class="metric-value" id="campaignPending">0</div><div class="metric-foot">Owner review required</div></article>
+          </div>
+
+          <div class="campaign-workspace-grid">
+            <article class="panel campaign-form-panel">
+              <div class="panel-heading"><div><h3>Create a campaign brief</h3><p>Every new campaign starts as a draft. Saving it does not publish anything or spend a budget.</p></div></div>
+              <form id="campaignForm" class="campaign-form">
+                <label class="campaign-field"><span>Campaign name</span><input name="campaign_name" type="text" maxlength="120" placeholder="e.g. December holiday sale" required></label>
+                <div class="campaign-form-row">
+                  <label class="campaign-field"><span>Channel</span><select name="channel" required><option value="instagram">Instagram</option><option value="facebook">Facebook</option><option value="whatsapp">WhatsApp</option><option value="email">Email</option><option value="website">Website</option><option value="other">Other</option></select></label>
+                  <label class="campaign-field"><span>Objective</span><select name="objective" required><option value="Drive website sales">Drive website sales</option><option value="Promote a product">Promote a product</option><option value="Increase website visits">Increase website visits</option><option value="Build brand awareness">Build brand awareness</option><option value="Retain existing customers">Retain existing customers</option></select></label>
+                </div>
+                <label class="campaign-field"><span>Target audience</span><textarea name="audience" rows="2" maxlength="700" placeholder="Who is this promotion intended for?"></textarea></label>
+                <label class="campaign-field"><span>Offer or campaign brief</span><textarea name="offer" rows="3" maxlength="1200" placeholder="Describe the offer, key message and any conditions. Do not include unconfirmed prices or promises."></textarea></label>
+                <label class="campaign-field"><span>EMB SPARKLY landing page</span><input name="landing_page_url" type="url" value="https://embsparkly.com/" placeholder="https://embsparkly.com/" required></label>
+                <div class="campaign-form-row">
+                  <label class="campaign-field"><span>Budget (optional)</span><input name="budget_amount" type="number" min="0" step="0.01" placeholder="Leave blank if not set"></label>
+                  <label class="campaign-field"><span>Currency</span><select name="budget_currency"><option value="USD">USD</option><option value="NGN">NGN</option><option value="GBP">GBP</option><option value="EUR">EUR</option></select></label>
+                </div>
+                <div class="campaign-form-row">
+                  <label class="campaign-field"><span>Start date (optional)</span><input name="starts_at" type="date"></label>
+                  <label class="campaign-field"><span>End date (optional)</span><input name="ends_at" type="date"></label>
+                </div>
+                <p class="campaign-form-message" id="campaignFormMessage" role="status" aria-live="polite"></p>
+                <button class="button button-primary" type="submit">Save campaign draft</button>
+              </form>
+            </article>
+
+            <aside class="panel campaign-guidance-panel">
+              <div class="eyebrow">HOW THIS WORKS</div>
+              <h3>Plan first. Approve before launch.</h3>
+              <p>Campaign plans move through Draft → Pending approval → Approved. You can then mark them scheduled or running after you launch them in the original platform.</p>
+              <div class="campaign-guidance-step"><strong>1. Prepare</strong><span>Define the channel, audience, offer and landing page.</span></div>
+              <div class="campaign-guidance-step"><strong>2. Track</strong><span>Copy the generated UTM link into the campaign so store visits and shopping events can be attributed.</span></div>
+              <div class="campaign-guidance-step"><strong>3. Review</strong><span>Approve the plan yourself before publishing or spending outside this dashboard.</span></div>
+              <p class="campaign-safety-note">This workspace does not publish posts, launch ads or spend money. Reporting counts tagged EMB SPARKLY website events only; platform impressions, ad spend and campaign-attributed sales are not yet connected.</p>
+            </aside>
+          </div>
+
+          <article class="panel campaign-list-panel">
+            <div class="panel-heading"><div><h3>Campaign plans</h3><p>Track campaign status and UTM-tagged activity from the store.</p></div></div>
+            <div id="campaignList"><div class="detail-empty">Campaign plans will appear here.</div></div>
+            <p class="campaign-reporting-note" id="campaignReportingNote">Campaign activity counts will appear after shoppers visit the store through a generated tracking link.</p>
+          </article>
         </section>
 
         <section class="workspace-view" id="website" data-view="website" hidden aria-labelledby="websiteTitle">
