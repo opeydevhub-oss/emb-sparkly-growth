@@ -150,23 +150,38 @@ function renderInsights(items = []) {
 
 async function generateGrowthInsights() {
   const button = document.getElementById("generateInsightsButton");
-  if (!button) return;
+  if (!button || button.disabled) return;
   button.disabled = true;
   button.textContent = "Analysing…";
-  setText("insightActionMessage", "Reviewing connected Meta, Search Console, storefront and order data. Test-campaign activity is excluded.");
+  setText("insightActionMessage", "Analysing connected business data. This can take up to a minute. Nothing will be published or changed automatically.");
   try {
     const result = await leadApiRequest("/api/ai/insights/generate", {
       method: "POST",
-      body: { days: currentPeriod }
+      body: { days: currentPeriod },
+      timeoutMs: 90000
     });
-    setText("insightActionMessage", result.message || "Analysis complete. Review the saved growth signals below.");
+
+    // Render the returned records immediately. Do not rely on a second
+    // overview request to make a successful generation visible.
+    renderInsights(Array.isArray(result.insights) ? result.insights : []);
+    setText("insightActionMessage", result.message || (
+      result.generated
+        ? "Analysis complete. Your recommendations are ready for review."
+        : "No reliable recommendation could be generated from the available data yet."
+    ));
     showToast(result.generated
       ? result.generated + " growth insight(s) saved for review."
-      : "No new insight was generated. More verified data may be needed.");
-    await loadOverview(currentPeriod, { keepPrevious: true });
+      : result.message || "No reliable new insight was generated.");
+
+    // Refresh the other dashboard figures separately. A refresh failure must
+    // not erase or disguise a successful AI generation response.
+    loadOverview(currentPeriod, { keepPrevious: true }).catch((refreshError) => {
+      console.warn("Overview refresh after AI analysis failed:", refreshError);
+    });
   } catch (error) {
-    setText("insightActionMessage", error?.message || "Growth analysis could not be generated. Please try again.");
-    showToast(error?.message || "Growth analysis could not be generated.");
+    const message = error?.message || "Growth analysis could not be generated. Please try again.";
+    setText("insightActionMessage", "Analysis failed: " + message);
+    showToast("Analysis failed: " + message);
   } finally {
     button.disabled = false;
     button.textContent = "Generate analysis";
@@ -244,7 +259,7 @@ async function leadApiRequest(path, options = {}) {
     },
     ...(options.body ? { body: JSON.stringify(options.body) } : {}),
     cache: "no-store"
-  }, 30000);
+  }, Math.max(1000, Number(options.timeoutMs) || 30000));
   let result = await send();
   if (result.response.status === 401) {
     token = await getSessionToken(2);
