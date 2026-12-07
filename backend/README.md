@@ -6,6 +6,7 @@ The API is deployed as a Neon Function from this directory. The Neon CLI bundles
 
 - `GET /health` — public health check; no business data.
 - `GET /api/overview?days=7|30|90` — requires a Neon Auth bearer JWT and an `owner_profiles` row matching the JWT subject with role `owner`.
+- `POST /api/ai/insights/generate` — owner-only, on-demand advisory analysis from connected business aggregates; saves up to three reviewable insights and takes no external action.
 - `GET /api/campaigns` — owner-only campaign plans and 90-day UTM-tagged website-event counts.
 - `POST /api/campaigns` — owner-only campaign draft creation; generates a tracked EMB SPARKLY landing-page URL.
 - `PATCH /api/campaigns/:id` — owner-only approval/status transition for an existing campaign plan.
