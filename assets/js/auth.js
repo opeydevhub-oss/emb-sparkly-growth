@@ -1,4 +1,4 @@
-import { createAuthClient } from "@neon/neon-js/auth";
+import { createInternalNeonAuth } from "@neon/neon-js/auth";
 
 const authUrl = (import.meta.env.VITE_NEON_AUTH_URL || "").replace(/\/+$/, "");
 
@@ -8,7 +8,8 @@ if (!authUrl) {
 
 // Keep Neon's Managed Better Auth client for sign-in, session checks,
 // JWT issuance and sign-out.
-export const auth = createAuthClient(authUrl);
+const neonAuth = createInternalNeonAuth(authUrl);
+export const auth = neonAuth.adapter;
 
 // Neon JS exposes getJWTToken() on the client. It resolves directly to the
 // JWT string (or null); it does not use the Better Auth token() response shape.
@@ -22,7 +23,7 @@ export async function getJWTToken() {
   });
 
   try {
-    const token = await Promise.race([auth.getJWTToken(), timeout]);
+    const token = await Promise.race([neonAuth.getJWTToken(), timeout]);
     if (typeof token !== "string" || token.split(".").length !== 3) {
       throw new Error("Neon Auth did not return a valid API token. Check the production JWT configuration.");
     }
