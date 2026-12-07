@@ -148,6 +148,31 @@ function renderInsights(items = []) {
   renderInsightsInto(document.getElementById("overviewInsightContent"), items.slice(0, 2));
 }
 
+async function generateGrowthInsights() {
+  const button = document.getElementById("generateInsightsButton");
+  if (!button) return;
+  button.disabled = true;
+  button.textContent = "Analysing…";
+  setText("insightActionMessage", "Reviewing connected Meta, Search Console, storefront and order data. Test-campaign activity is excluded.");
+  try {
+    const result = await leadApiRequest("/api/ai/insights/generate", {
+      method: "POST",
+      body: { days: currentPeriod }
+    });
+    setText("insightActionMessage", result.message || "Analysis complete. Review the saved growth signals below.");
+    showToast(result.generated
+      ? result.generated + " growth insight(s) saved for review."
+      : "No new insight was generated. More verified data may be needed.");
+    await loadOverview(currentPeriod, { keepPrevious: true });
+  } catch (error) {
+    setText("insightActionMessage", error?.message || "Growth analysis could not be generated. Please try again.");
+    showToast(error?.message || "Growth analysis could not be generated.");
+  } finally {
+    button.disabled = false;
+    button.textContent = "Generate analysis";
+  }
+}
+
 function createOpportunityCard(item) {
   const card = document.createElement("article");
   card.className = "opportunity-item";
@@ -1659,6 +1684,7 @@ async function initDashboard() {
 
   document.getElementById("connectMetaButton")?.addEventListener("click", handleMetaAction);
   document.getElementById("syncMetaInsightsButton")?.addEventListener("click", syncMetaInsights);
+  document.getElementById("generateInsightsButton")?.addEventListener("click", generateGrowthInsights);
   document.getElementById("connectGoogleSearchButton")?.addEventListener("click", handleGoogleSearchAction);
   document.getElementById("syncGoogleSearchButton")?.addEventListener("click", syncGoogleSearchConsole);
   document.getElementById("connectButton")?.addEventListener("click", () => navigateTo("connections"));
