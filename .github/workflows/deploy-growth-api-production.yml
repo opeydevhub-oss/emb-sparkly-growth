@@ -88,7 +88,15 @@ jobs:
           console.log("/health:", health.status, healthText);
           if (health.status !== 200) process.exit(1);
 
-          const preflight = await fetch(base + "/api/overview?days=30", {
+          async function smokeFetch(url, options = {}, retries = 2) {
+            for (let attempt = 0; ; attempt += 1) {
+              const response = await fetch(url, options);
+              if (![502, 503, 504].includes(response.status) || attempt >= retries) return response;
+              await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+            }
+          }
+
+          const preflight = await smokeFetch(base + "/api/overview?days=30", {
             method: "OPTIONS",
             headers: {
               Origin: origin,
@@ -99,7 +107,7 @@ jobs:
           console.log("API CORS preflight:", preflight.status, preflight.headers.get("access-control-allow-origin"));
           if (preflight.status !== 204 || preflight.headers.get("access-control-allow-origin") !== origin) process.exit(1);
 
-          const storefrontPreflight = await fetch(base + "/api/storefront/events", {
+          const storefrontPreflight = await smokeFetch(base + "/api/storefront/events", {
             method: "OPTIONS",
             headers: {
               Origin: "https://embsparkly.com",
@@ -199,6 +207,36 @@ jobs:
           });
           console.log("Customer reply approval without credentials:", customerApproval.status);
           if (customerApproval.status !== 401) process.exit(1);
+
+          const campaignsGet = await fetch(base + "/api/campaigns", {
+            headers: { Origin: origin }
+          });
+          console.log("Campaign list without credentials:", campaignsGet.status);
+          if (campaignsGet.status !== 401) process.exit(1);
+
+          const campaignsCreate = await fetch(base + "/api/campaigns", {
+            method: "POST",
+            headers: { Origin: origin, "Content-Type": "application/json" },
+            body: "{}"
+          });
+          console.log("Campaign create without credentials:", campaignsCreate.status);
+          if (campaignsCreate.status !== 401) process.exit(1);
+
+          const campaignsUpdate = await fetch(base + "/api/campaigns/00000000-0000-4000-8000-000000000000", {
+            method: "PATCH",
+            headers: { Origin: origin, "Content-Type": "application/json" },
+            body: JSON.stringify({ status: "approved" })
+          });
+          console.log("Campaign update without credentials:", campaignsUpdate.status);
+          if (campaignsUpdate.status !== 401) process.exit(1);
+
+          const orderSync = await fetch(base + "/api/integrations/supabase/orders", {
+            method: "POST",
+            headers: { Origin: origin, "Content-Type": "application/json" },
+            body: "{}"
+          });
+          console.log("Store order sync without credentials:", orderSync.status);
+          if (orderSync.status !== 401) process.exit(1);
 
           const growthInsights = await fetch(base + "/api/ai/insights/generate", {
             method: "POST",
