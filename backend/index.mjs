@@ -58,7 +58,7 @@ function corsHeaders(request) {
   const origin = request.headers.get("origin");
   if (origin && allowedOrigins.has(origin)) {
     headers["Access-Control-Allow-Origin"] = origin;
-    headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS";
+    headers["Access-Control-Allow-Methods"] = "GET, POST, PATCH, OPTIONS";
     headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type";
     headers["Access-Control-Max-Age"] = "600";
   }
@@ -1574,7 +1574,7 @@ async function handlePublicStorefrontEvent(request) {
       "VALUES ('storefront', 'EMB SPARKLY Store', 'https://embsparkly.com/', 'connected', now(), " +
       "'{\"source\":\"first_party_storefront_tracker\",\"events_enabled\":true,\"orders_sync\":\"pending\"}'::jsonb) " +
       "ON CONFLICT (provider, external_account_id) DO UPDATE SET status = 'connected', last_synced_at = now(), " +
-      "last_error = NULL, metadata = connected_accounts.metadata || EXCLUDED.metadata, updated_at = now()"
+      "last_error = NULL, metadata = connected_accounts.metadata || (EXCLUDED.metadata - 'orders_sync'), updated_at = now()"
     );
 
     return json(request, {
@@ -2081,6 +2081,178 @@ async function handlePublicLeadDiscover(request) {
 }
 
 
+
+async function handleCampaignList(request) {
+  const auth = await getEngagementOwner(request);
+  if (auth.error) return auth.error;
+  try {
+    const result = await pool.query(
+      "SELECT c.id, c.name, c.objective, c.status, c.budget_amount::text AS budget_amount, " +
+      "c.budget_currency, c.starts_at, c.ends_at, c.metadata, c.created_at, c.updated_at, " +
+      "COALESCE(events.page_views, 0)::int AS page_views, " +
+      "COALESCE(events.product_views, 0)::int AS product_views, " +
+      "COALESCE(events.add_to_cart, 0)::int AS add_to_cart, " +
+      "COALESCE(events.checkout_starts, 0)::int AS checkout_starts " +
+      "FROM campaigns c LEFT JOIN LATERAL (" +
+      " SELECT count(*) FILTER (WHERE event_name = 'page_view') AS page_views, " +
+      " count(*) FILTER (WHERE event_name = 'product_view') AS product_views, " +
+      " count(*) FILTER (WHERE event_name = 'add_to_cart') AS add_to_cart, " +
+      " count(*) FILTER (WHERE event_name = 'checkout_start') AS checkout_starts " +
+      " FROM website_events WHERE campaign = c.metadata->>'utm_campaign' " +
+      " AND occurred_at >= now() - interval '90 days' " +
+      ") events ON true ORDER BY c.updated_at DESC, c.created_at DESC LIMIT 100"
+    );
+    const totals = await pool.query(
+      "SELECT count(*)::int AS total, " +
+      "count(*) FILTER (WHERE status = 'draft')::int AS drafts, " +
+      "count(*) FILTER (WHERE status = 'pending_approval')::int AS pending_approval, " +
+      "count(*) FILTER (WHERE status IN ('approved', 'scheduled', 'active', 'paused'))::int AS approved_or_running " +
+      "FROM campaigns"
+    );
+    return json(request, {
+      ok: true,
+      campaigns: result.rows,
+      totals: totals.rows[0] || { total: 0, drafts: 0, pending_approval: 0, approved_or_running: 0 },
+      reportingWindowDays: 90,
+      reportingNote: "Counts include only EMB SPARKLY website events carrying the campaign's UTM tag. They do not represent Meta ad impressions, spend or attributed sales."
+    });
+  } catch (error) {
+    console.error("Campaign list failed", { code: error?.code || "UNKNOWN" });
+    return json(request, { error: "Campaign plans could not be loaded." }, 500);
+  }
+}
+
+async function handleCampaignCreate(request) {
+  const auth = await getEngagementOwner(request);
+  if (auth.error) return auth.error;
+  let body;
+  try {
+    const raw = await request.text();
+    if (raw.length > 10000) return json(request, { error: "Campaign details are too large." }, 413);
+    body = JSON.parse(raw);
+  } catch {
+    return json(request, { error: "Invalid campaign details." }, 400);
+  }
+
+  const name = safeEngagementText(body?.name, 120);
+  const channel = safeEngagementText(body?.channel, 30)?.toLowerCase();
+  const objective = safeEngagementText(body?.objective, 180);
+  const audience = safeEngagementText(body?.audience, 700);
+  const offer = safeEngagementText(body?.offer, 1200);
+  const landingPage = safeEngagementText(body?.landing_page_url, 500);
+  const allowedChannels = new Set(["instagram", "facebook", "whatsapp", "email", "website", "other"]);
+  if (!name) return json(request, { error: "Enter a campaign name." }, 400);
+  if (!allowedChannels.has(channel)) return json(request, { error: "Choose a supported campaign channel." }, 400);
+  if (!objective) return json(request, { error: "Choose a campaign objective." }, 400);
+  if (!landingPage) return json(request, { error: "Enter the EMB SPARKLY landing-page URL." }, 400);
+
+  let landingUrl;
+  try {
+    landingUrl = new URL(landingPage);
+    if (!["embsparkly.com", "www.embsparkly.com"].includes(landingUrl.hostname.toLowerCase()) || landingUrl.protocol !== "https:") {
+      return json(request, { error: "Campaign tracking links must use the secure embsparkly.com website." }, 400);
+    }
+  } catch {
+    return json(request, { error: "Enter a valid HTTPS landing-page URL." }, 400);
+  }
+
+  const rawBudget = body?.budget_amount;
+  const budget = rawBudget === null || rawBudget === undefined || rawBudget === "" ? null : Number(rawBudget);
+  if (budget !== null && (!Number.isFinite(budget) || budget < 0 || budget > 100000000)) {
+    return json(request, { error: "Enter a valid non-negative campaign budget." }, 400);
+  }
+  const currency = String(body?.budget_currency || "USD").toUpperCase();
+  if (!/^[A-Z]{3}$/.test(currency)) return json(request, { error: "Enter a valid three-letter budget currency." }, 400);
+
+  const parseDate = (value) => {
+    if (!value) return null;
+    const parsed = new Date(String(value) + "T00:00:00.000Z");
+    return Number.isFinite(parsed.getTime()) ? parsed.toISOString() : false;
+  };
+  const startsAt = parseDate(body?.starts_at);
+  const endsAt = parseDate(body?.ends_at);
+  if (startsAt === false || endsAt === false) return json(request, { error: "Enter valid campaign dates." }, 400);
+  if (startsAt && endsAt && new Date(endsAt) < new Date(startsAt)) {
+    return json(request, { error: "The campaign end date must be on or after its start date." }, 400);
+  }
+
+  const campaignSlug = name.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "campaign";
+  const utmCampaign = campaignSlug + "-" + randomBytes(4).toString("hex");
+  const utmMedium = channel === "email" ? "email"
+    : channel === "whatsapp" ? "messaging"
+      : channel === "website" ? "owned"
+        : channel === "other" ? "referral" : "organic-social";
+  landingUrl.searchParams.set("utm_source", channel);
+  landingUrl.searchParams.set("utm_medium", utmMedium);
+  landingUrl.searchParams.set("utm_campaign", utmCampaign);
+
+  const metadata = {
+    channel, audience, offer, landing_page_url: landingPage,
+    utm_source: channel, utm_medium: utmMedium, utm_campaign: utmCampaign,
+    tracking_url: landingUrl.toString(), tracking_mode: "website_events_only",
+    created_by: auth.userId
+  };
+  try {
+    const result = await pool.query(
+      "INSERT INTO campaigns (name, objective, status, budget_amount, budget_currency, starts_at, ends_at, metadata) " +
+      "VALUES ($1, $2, 'draft', $3, $4, $5, $6, $7::jsonb) " +
+      "RETURNING id, name, objective, status, budget_amount::text AS budget_amount, budget_currency, starts_at, ends_at, metadata, created_at, updated_at",
+      [name, objective, budget, currency, startsAt, endsAt, JSON.stringify(metadata)]
+    );
+    return json(request, { ok: true, campaign: result.rows[0] }, 201);
+  } catch (error) {
+    console.error("Campaign creation failed", { code: error?.code || "UNKNOWN" });
+    return json(request, { error: "The campaign draft could not be saved." }, 500);
+  }
+}
+
+async function handleCampaignStatusUpdate(request, campaignId) {
+  const auth = await getEngagementOwner(request);
+  if (auth.error) return auth.error;
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(campaignId || "")) {
+    return json(request, { error: "Invalid campaign identifier." }, 400);
+  }
+  let body;
+  try {
+    const raw = await request.text();
+    if (raw.length > 1200) return json(request, { error: "Campaign update is too large." }, 413);
+    body = JSON.parse(raw);
+  } catch {
+    return json(request, { error: "Invalid campaign update." }, 400);
+  }
+
+  const nextStatus = safeEngagementText(body?.status, 30)?.toLowerCase();
+  const transitions = {
+    draft: ["pending_approval"],
+    pending_approval: ["approved", "rejected"],
+    approved: ["scheduled", "active", "paused", "completed"],
+    scheduled: ["active", "paused", "completed"],
+    active: ["paused", "completed"],
+    paused: ["active", "completed"],
+    rejected: [],
+    completed: []
+  };
+  try {
+    const existing = await pool.query("SELECT id, status FROM campaigns WHERE id = $1 LIMIT 1", [campaignId]);
+    const campaign = existing.rows[0];
+    if (!campaign) return json(request, { error: "Campaign not found." }, 404);
+    if (!transitions[campaign.status]?.includes(nextStatus)) {
+      return json(request, { error: "That campaign status change is not allowed.", currentStatus: campaign.status, requestedStatus: nextStatus }, 409);
+    }
+    const updated = await pool.query(
+      "UPDATE campaigns SET status = $1, updated_at = now(), metadata = metadata || $2::jsonb WHERE id = $3 " +
+      "RETURNING id, name, objective, status, budget_amount::text AS budget_amount, budget_currency, starts_at, ends_at, metadata, created_at, updated_at",
+      [nextStatus, JSON.stringify({ status_updated_at: new Date().toISOString(), status_updated_by: auth.userId }), campaignId]
+    );
+    return json(request, { ok: true, campaign: updated.rows[0] });
+  } catch (error) {
+    console.error("Campaign status update failed", { code: error?.code || "UNKNOWN" });
+    return json(request, { error: "The campaign status could not be updated." }, 500);
+  }
+}
+
+
 export default {
   async fetch(request) {
     const url = new URL(request.url);
@@ -2128,6 +2300,19 @@ export default {
 
     if (request.method === "POST" && url.pathname === "/api/storefront/events") {
       return handlePublicStorefrontEvent(request);
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/campaigns") {
+      return handleCampaignList(request);
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/campaigns") {
+      return handleCampaignCreate(request);
+    }
+
+    const campaignStatusMatch = url.pathname.match(/^\/api\/campaigns\/([0-9a-f-]{36})$/i);
+    if (request.method === "PATCH" && campaignStatusMatch) {
+      return handleCampaignStatusUpdate(request, campaignStatusMatch[1]);
     }
 
     if (request.method === "GET" && url.pathname === "/health") {

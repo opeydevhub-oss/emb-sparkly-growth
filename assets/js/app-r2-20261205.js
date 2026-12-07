@@ -980,6 +980,7 @@ function navigateTo(viewName, updateUrl = true) {
   }
   window.scrollTo({ top: 0, behavior: "auto" });
   if (view === "engagement") loadCustomerEngagement();
+  if (view === "campaigns") loadCampaigns();
 }
 
 async function handleGoogleSearchAction() {
@@ -1316,6 +1317,307 @@ async function engagementApi(path, method = "GET", body = undefined) {
     throw error;
   }
   return payload;
+}
+
+
+async function campaignApi(path, method = "GET", body = undefined) {
+  const result = await authorizedFetchJson(path, { method, body, timeoutMs: 30000 });
+  if (!result.response.ok) {
+    throw new Error(result.payload?.error || "Campaign request failed (" + result.response.status + ").");
+  }
+  return result.payload;
+}
+
+function campaignDate(value) {
+  if (!value) return "Not scheduled";
+  const date = new Date(value);
+  return Number.isFinite(date.getTime())
+    ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(date)
+    : "Date unavailable";
+}
+
+function campaignStatusLabel(status) {
+  return String(status || "draft").replaceAll("_", " ");
+}
+
+function campaignMoney(amount, currency) {
+  if (amount === null || amount === undefined || amount === "") return "No budget set";
+  const number = Number(amount);
+  if (!Number.isFinite(number)) return "Budget unavailable";
+  try {
+    return new Intl.NumberFormat(undefined, {
+      style: "currency",
+      currency: currency || "USD",
+      maximumFractionDigits: 0
+    }).format(number);
+  } catch {
+    return (currency || "USD") + " " + number.toLocaleString();
+  }
+}
+
+function campaignActionButton(label, id, nextStatus, secondary = false) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = secondary ? "button button-light campaign-action" : "button button-primary campaign-action";
+  button.textContent = label;
+  button.dataset.campaignId = id;
+  button.dataset.campaignStatus = nextStatus;
+  return button;
+}
+
+function renderCampaigns(payload) {
+  const campaigns = Array.isArray(payload?.campaigns) ? payload.campaigns : [];
+  const target = document.getElementById("campaignList");
+  if (!target) return;
+  target.replaceChildren();
+
+  const totals = payload?.totals || {};
+  setText("campaignTotal", formatNumber(totals.total || 0));
+  setText("campaignDrafts", formatNumber(totals.drafts || 0));
+  setText("campaignPending", formatNumber(totals.pending_approval || 0));
+  setText("campaignPageCount", campaigns.length + (campaigns.length === 1 ? " plan" : " plans"));
+
+  if (!campaigns.length) {
+    const empty = document.createElement("div");
+    empty.className = "detail-empty campaign-empty";
+    const heading = document.createElement("strong");
+    heading.textContent = "No campaign plans yet";
+    const paragraph = document.createElement("p");
+    paragraph.textContent = "Create your first promotion plan. It will be saved as a draft and will not publish or spend money.";
+    empty.append(heading, paragraph);
+    target.append(empty);
+    return;
+  }
+
+  campaigns.forEach((campaign) => {
+    const metadata = campaign.metadata && typeof campaign.metadata === "object" ? campaign.metadata : {};
+    const card = document.createElement("article");
+    card.className = "campaign-record";
+
+    const header = document.createElement("div");
+    header.className = "campaign-record-header";
+    const titleWrap = document.createElement("div");
+    const title = document.createElement("h3");
+    title.textContent = campaign.name || "Campaign plan";
+    const subtitle = document.createElement("p");
+    subtitle.textContent = [metadata.channel, campaign.objective].filter(Boolean).join(" · ");
+    titleWrap.append(title, subtitle);
+
+    const status = document.createElement("span");
+    status.className = "campaign-status campaign-status-" + String(campaign.status || "draft").replaceAll("_", "-");
+    status.textContent = campaignStatusLabel(campaign.status);
+    header.append(titleWrap, status);
+
+    const dates = document.createElement("div");
+    dates.className = "campaign-record-meta";
+    dates.textContent = "Dates: " + campaignDate(campaign.starts_at) + " – " + campaignDate(campaign.ends_at) +
+      " · Budget: " + campaignMoney(campaign.budget_amount, campaign.budget_currency);
+
+    const details = document.createElement("div");
+    details.className = "campaign-record-details";
+    if (metadata.audience) {
+      const audience = document.createElement("p");
+      audience.textContent = "Audience: " + metadata.audience;
+      details.append(audience);
+    }
+    if (metadata.offer) {
+      const offer = document.createElement("p");
+      offer.textContent = "Offer / brief: " + metadata.offer;
+      details.append(offer);
+    }
+
+    const metricGrid = document.createElement("div");
+    metricGrid.className = "campaign-metrics";
+    [
+      ["Page views", campaign.page_views],
+      ["Product views", campaign.product_views],
+      ["Add to cart", campaign.add_to_cart],
+      ["Checkout starts", campaign.checkout_starts]
+    ].forEach(([label, value]) => {
+      const metric = document.createElement("div");
+      metric.className = "campaign-metric";
+      const number = document.createElement("strong");
+      number.textContent = formatNumber(value || 0);
+      const caption = document.createElement("span");
+      caption.textContent = label;
+      metric.append(number, caption);
+      metricGrid.append(metric);
+    });
+
+    const tracking = document.createElement("div");
+    tracking.className = "campaign-tracking";
+    const trackingLabel = document.createElement("span");
+    trackingLabel.textContent = "UTM tracking link";
+    const trackingUrl = document.createElement("a");
+    trackingUrl.href = metadata.tracking_url || metadata.landing_page_url || "#";
+    trackingUrl.target = "_blank";
+    trackingUrl.rel = "noopener noreferrer";
+    trackingUrl.textContent = metadata.tracking_url || "Tracking link unavailable";
+    tracking.append(trackingLabel, trackingUrl);
+
+    const actions = document.createElement("div");
+    actions.className = "campaign-record-actions";
+    if (metadata.tracking_url) {
+      const copy = document.createElement("button");
+      copy.type = "button";
+      copy.className = "button button-light campaign-action";
+      copy.textContent = "Copy tracking link";
+      copy.dataset.campaignCopy = metadata.tracking_url;
+      actions.append(copy);
+    }
+    if (campaign.status === "draft") {
+      actions.append(campaignActionButton("Submit for approval", campaign.id, "pending_approval"));
+    } else if (campaign.status === "pending_approval") {
+      actions.append(
+        campaignActionButton("Approve plan", campaign.id, "approved"),
+        campaignActionButton("Reject", campaign.id, "rejected", true)
+      );
+    } else if (campaign.status === "approved") {
+      actions.append(
+        campaignActionButton("Mark scheduled", campaign.id, "scheduled", true),
+        campaignActionButton("Mark running", campaign.id, "active")
+      );
+    } else if (campaign.status === "scheduled") {
+      actions.append(campaignActionButton("Mark running", campaign.id, "active"));
+    } else if (campaign.status === "active") {
+      actions.append(
+        campaignActionButton("Pause", campaign.id, "paused", true),
+        campaignActionButton("Mark complete", campaign.id, "completed")
+      );
+    } else if (campaign.status === "paused") {
+      actions.append(
+        campaignActionButton("Resume", campaign.id, "active"),
+        campaignActionButton("Mark complete", campaign.id, "completed", true)
+      );
+    }
+
+    card.append(header, dates);
+    if (details.childNodes.length) card.append(details);
+    card.append(metricGrid, tracking);
+    if (actions.childNodes.length) card.append(actions);
+    target.append(card);
+  });
+}
+
+async function loadCampaigns() {
+  const target = document.getElementById("campaignList");
+  if (!target) return;
+  target.replaceChildren();
+  const loading = document.createElement("div");
+  loading.className = "detail-empty";
+  loading.textContent = "Loading campaign plans…";
+  target.append(loading);
+  try {
+    const payload = await campaignApi("/api/campaigns");
+    renderCampaigns(payload);
+    const note = document.getElementById("campaignReportingNote");
+    if (note) note.textContent = payload.reportingNote || "";
+  } catch (error) {
+    target.replaceChildren();
+    const failed = document.createElement("div");
+    failed.className = "detail-empty";
+    const heading = document.createElement("strong");
+    heading.textContent = "Campaign plans could not be loaded";
+    const paragraph = document.createElement("p");
+    paragraph.textContent = error?.message || "Please refresh and try again.";
+    failed.append(heading, paragraph);
+    target.append(failed);
+  }
+}
+
+async function handleCampaignSubmit(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button[type="submit"]');
+  const message = document.getElementById("campaignFormMessage");
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Saving draft…";
+  }
+  if (message) {
+    message.textContent = "Saving your campaign plan…";
+    message.dataset.state = "loading";
+  }
+  const values = new FormData(form);
+  const payload = {
+    name: values.get("campaign_name"),
+    channel: values.get("channel"),
+    objective: values.get("objective"),
+    audience: values.get("audience"),
+    offer: values.get("offer"),
+    landing_page_url: values.get("landing_page_url"),
+    budget_amount: values.get("budget_amount"),
+    budget_currency: values.get("budget_currency"),
+    starts_at: values.get("starts_at"),
+    ends_at: values.get("ends_at")
+  };
+  try {
+    const result = await campaignApi("/api/campaigns", "POST", payload);
+    form.reset();
+    if (message) {
+      message.textContent = "Draft saved. Copy the tracked link into the promotion when it is ready.";
+      message.dataset.state = "success";
+    }
+    showToast("Campaign draft saved.");
+    await loadCampaigns();
+  } catch (error) {
+    const problem = error?.message || "Campaign draft could not be saved.";
+    if (message) {
+      message.textContent = problem;
+      message.dataset.state = "error";
+    }
+    showToast(problem);
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = "Save campaign draft";
+    }
+  }
+}
+
+async function handleCampaignListClick(event) {
+  const copyButton = event.target.closest("[data-campaign-copy]");
+  if (copyButton) {
+    const value = copyButton.dataset.campaignCopy || "";
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+      } else {
+        const temporary = document.createElement("textarea");
+        temporary.value = value;
+        temporary.style.position = "fixed";
+        temporary.style.opacity = "0";
+        document.body.append(temporary);
+        temporary.select();
+        document.execCommand("copy");
+        temporary.remove();
+      }
+      showToast("Campaign tracking link copied.");
+    } catch {
+      showToast("Could not copy the link. Open it and copy the address manually.");
+    }
+    return;
+  }
+
+  const statusButton = event.target.closest("[data-campaign-status]");
+  if (!statusButton) return;
+  const id = statusButton.dataset.campaignId;
+  const nextStatus = statusButton.dataset.campaignStatus;
+  if (!id || !nextStatus) return;
+  statusButton.disabled = true;
+  try {
+    await campaignApi("/api/campaigns/" + encodeURIComponent(id), "PATCH", { status: nextStatus });
+    showToast("Campaign status updated: " + campaignStatusLabel(nextStatus) + ".");
+    await loadCampaigns();
+  } catch (error) {
+    showToast(error?.message || "Campaign status could not be updated.");
+    statusButton.disabled = false;
+  }
+}
+
+function bindCampaigns() {
+  document.getElementById("campaignForm")?.addEventListener("submit", handleCampaignSubmit);
+  document.getElementById("campaignList")?.addEventListener("click", handleCampaignListClick);
 }
 
 function renderCustomerConversationList(conversations = []) {
@@ -1669,6 +1971,7 @@ async function initDashboard() {
   bindNavigation();
   bindCustomerEngagement();
   bindLeadDiscovery();
+  bindCampaigns();
   navigateTo(window.location.hash.slice(1) || "overview", false);
 
   menuButton?.addEventListener("click", () => {
