@@ -1472,6 +1472,14 @@ async function handleCustomerReplyDraft(request) {
       return json(request, { error: "Record the customer's message before preparing a reply suggestion." }, 400);
     }
 
+    const pendingSuggestion = await pool.query(
+      "SELECT id FROM customer_messages WHERE conversation_id = $1 AND direction = 'outbound' AND status = 'pending_approval' LIMIT 1",
+      [conversationId]
+    );
+    if (pendingSuggestion.rowCount > 0) {
+      return json(request, { error: "A reply suggestion is already waiting for review for this conversation.", code: "REPLY_SUGGESTION_PENDING" }, 409);
+    }
+
     const draftText = buildRuleBasedCustomerReply(conversation, historyResult.rows);
     const client = await pool.connect();
     try {
