@@ -1089,8 +1089,8 @@ async function handleCustomerEngagementList(request) {
       conversations: conversations.rows,
       approvals: approvals.rows,
       counts: counts.rows[0] || { total: 0, new_count: 0, pending_replies: 0 },
-      aiAvailable: Boolean(process.env.NEON_AI_GATEWAY_BASE_URL && process.env.NEON_AI_GATEWAY_TOKEN),
-      messagingMode: "approval_only"
+      replySuggestionsAvailable: true,
+      messagingMode: "manual_only"
     });
   } catch (error) {
     console.error("Customer engagement load failed", { code: error?.code || "UNKNOWN" });
@@ -1169,6 +1169,7 @@ function buildRuleBasedGrowthInsights(snapshot) {
   const productViews = events.product_view || 0;
   const addToCart = events.add_to_cart || 0;
   const checkoutStarts = events.checkout_start || 0;
+  const whatsappClicks = events.whatsapp_click || 0;
 
   const orderRows = snapshot.order_summary || [];
   const totalOrders = orderRows.reduce((sum, row) => sum + (Number(row.total_orders) || 0), 0);
@@ -1182,12 +1183,15 @@ function buildRuleBasedGrowthInsights(snapshot) {
   const insights = [];
 
   // Storefront journey: report the observed counts, not inferred conversion rates.
-  if (pageViews || productViews || addToCart || checkoutStarts || totalOrders) {
+  if (pageViews || productViews || addToCart || checkoutStarts || whatsappClicks || totalOrders) {
     let recommendation =
       "Keep the product page, cart and checkout steps easy to follow. Continue recording these events so the next review can compare activity over time.";
     if (unpaidOrders > 0 || (checkoutStarts > 0 && paidOrders === 0)) {
       recommendation =
         "Review the order record and checkout status in the store admin. Confirm whether payment completed, whether the order is genuine, and whether delivery cost, shipping eligibility and the payment step were clear before changing marketing.";
+    } else if (whatsappClicks > 0) {
+      recommendation =
+        "Review the WhatsApp inbox manually for new conversations that may have come from the store. A tracked contact-link click is not proof that a message was sent or received. Record only genuine enquiries in the private inbox and follow up through the original channel.";
     } else if (productViews > 0 && addToCart === 0) {
       recommendation =
         "Review the product pages for clear prices, available sizes, US shipping information and a visible Add to cart action. Then check whether add-to-cart events increase after the page changes.";
@@ -1205,8 +1209,8 @@ function buildRuleBasedGrowthInsights(snapshot) {
       summary:
         "In the last " + snapshot.period_days + " days, tracking recorded " +
         pageViews + " page views, " + productViews + " product views, " +
-        addToCart + " add-to-cart events and " + checkoutStarts +
-        " checkout starts." + orderNote +
+        addToCart + " add-to-cart events, " + checkoutStarts +
+        " checkout starts and " + whatsappClicks + " WhatsApp contact-link clicks." + orderNote +
         " These counts show activity, but do not identify why a shopper did or did not complete an order.",
       recommendation,
       confidence: 0.82
@@ -1425,15 +1429,30 @@ async function handleGrowthInsightsGenerate(request) {
     return json(request, { error: "Growth analysis could not be generated. Please try again.", code: "GROWTH_INSIGHT_GENERATION_FAILED" }, 502);
   }
 }
+function buildRuleBasedCustomerReply(conversation, history) {
+  const latestInbound = [...history].reverse().find((item) => item.direction === "inbound");
+  const message = String(latestInbound?.body || "").toLowerCase();
+  const subject = String(conversation.subject || "").toLowerCase();
+  const text = message + " " + subject;
+
+  if (/\b(ship|shipping|delivery|deliver|dispatch|where.*order|track.*order)\b/.test(text)) {
+    return "Thank you for contacting E.M.B SPARKLY. We currently ship to US states only. Please share your state or ZIP code, and our team will confirm the available delivery option and any applicable delivery cost before you proceed.";
+  }
+  if (/\b(price|cost|discount|sale|offer|promo|promotion)\b/.test(text)) {
+    return "Thank you for your interest in E.M.B SPARKLY. Our team will confirm the current product price and any active offer for you. Please share the product name or link so we can check the correct item.";
+  }
+  if (/\b(size|sizing|colour|color|available|availability|stock|fit)\b/.test(text)) {
+    return "Thank you for your interest in E.M.B SPARKLY. Please share the product name or link and your preferred size or colour. Our team will check the current availability and confirm before you place an order.";
+  }
+  if (/\b(order|payment|paid|refund|checkout|transaction)\b/.test(text)) {
+    return "Thank you for contacting E.M.B SPARKLY. Our team will review the order details and confirm the current status with you. Please do not send card details, passwords or one-time codes in chat.";
+  }
+  return "Thank you for contacting E.M.B SPARKLY. We've received your enquiry and our team will check the details before confirming product availability, pricing or delivery information. Please share the product name or link if you have one.";
+}
+
 async function handleCustomerReplyDraft(request) {
   const auth = await getEngagementOwner(request);
   if (auth.error) return auth.error;
-
-  const gatewayBase = String(process.env.NEON_AI_GATEWAY_BASE_URL || "").replace(/\/+$/, "");
-  const gatewayToken = process.env.NEON_AI_GATEWAY_TOKEN || "";
-  if (!gatewayBase || !gatewayToken) {
-    return json(request, { error: "The AI Gateway is not available on this branch.", code: "AI_GATEWAY_NOT_CONFIGURED" }, 503);
-  }
 
   let body;
   try {
@@ -1464,75 +1483,11 @@ async function handleCustomerReplyDraft(request) {
       ") AS recent ORDER BY created_at ASC",
       [conversationId]
     );
-    if (!historyResult.rows.length) return json(request, { error: "This conversation has no messages to reply to" }, 400);
-
-    let catalogueResponse;
-    try {
-      catalogueResponse = await fetch(gatewayBase + "/v1/models", {
-        headers: { Authorization: "Bearer " + gatewayToken, Accept: "application/json" },
-        redirect: "error"
-      });
-    } catch {
-      return json(request, { error: "The AI model catalogue could not be reached.", code: "AI_GATEWAY_UNAVAILABLE" }, 502);
-    }
-    const catalogue = await catalogueResponse.json().catch(() => ({}));
-    if (!catalogueResponse.ok) return aiGatewayError(request, catalogueResponse.status, catalogue);
-
-    const enabledModels = (Array.isArray(catalogue.data) ? catalogue.data : [])
-      .filter((model) => model?.enabled === true &&
-        (model?.architecture?.output_modalities || []).includes("text"));
-    const preferredModels = ["gemini-3-flash", "gpt-5-mini", "claude-haiku-4-5"];
-    const model = preferredModels.find((id) => enabledModels.some((item) => item.id === id)) ||
-      enabledModels[0]?.id;
-    if (!model) {
-      return json(request, {
-        error: "No text-generation model is currently enabled for this AI Gateway.",
-        code: "AI_MODEL_UNAVAILABLE"
-      }, 503);
+    if (!historyResult.rows.some((item) => item.direction === "inbound")) {
+      return json(request, { error: "Record the customer's message before preparing a reply suggestion." }, 400);
     }
 
-    const brandContext = [
-      "Business: EMB SPARKLY, an online fashion and accessories store selling clothing, bags, shoes, chains, jewellery and fashion materials.",
-      "The business serves customers in the United States. Do not assume every enquiry is from the United States.",
-      "The business is associated with Hillside, New Jersey.",
-      "Never invent product availability, prices, discounts, payment methods, delivery fees, dispatch dates or order statuses.",
-      "Use only details stated in the conversation. If important information is missing, ask a concise question or say the team will confirm it."
-    ].join("\n");
-    const transcript = historyResult.rows.map((item) =>
-      (item.direction === "inbound" ? "CUSTOMER: " : "EMB SPARKLY: ") + item.body
-    ).join("\n");
-
-    const completionResponse = await fetch(gatewayBase + "/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: "Bearer " + gatewayToken,
-        "Content-Type": "application/json",
-        Accept: "application/json"
-      },
-      body: JSON.stringify({
-        model,
-        messages: [
-          {
-            role: "system",
-            content: "You draft replies for EMB SPARKLY customer enquiries. Be warm, clear, natural and concise. Keep the reply under 90 words. Reply in the customer's language. Do not claim that a message has been sent, an order has been changed, or a transaction has been completed. Never ask for card details, passwords or one-time codes. Do not invent any business facts. If the customer's request needs an unknown fact, ask one useful follow-up question or say the team will verify it. Return only the message text, with no quotation marks or explanation.\n\n" + brandContext
-          },
-          {
-            role: "user",
-            content: "Channel: " + conversation.channel + "\nSubject: " + (conversation.subject || "General enquiry") +
-              "\nConversation:\n" + transcript + "\n\nWrite the next customer-facing reply."
-          }
-        ],
-        temperature: 0.45,
-        max_tokens: 220
-      }),
-      redirect: "error"
-    });
-    const completion = await completionResponse.json().catch(() => ({}));
-    if (!completionResponse.ok) return aiGatewayError(request, completionResponse.status, completion);
-
-    const draftText = safeEngagementText(completion?.choices?.[0]?.message?.content, 2000);
-    if (!draftText) return json(request, { error: "The AI service returned an empty reply. Please try again." }, 502);
-
+    const draftText = buildRuleBasedCustomerReply(conversation, historyResult.rows);
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
@@ -1541,14 +1496,15 @@ async function handleCustomerReplyDraft(request) {
         "INSERT INTO approval_requests (action_type, title, description, proposed_payload, status, requested_by) " +
         "VALUES ('customer_reply', $1, $2, $3::jsonb, 'pending', $4) RETURNING id",
         [
-          "Review customer reply · " + titleSuffix,
-          "AI-prepared " + conversation.channel + " reply. Review before any message is sent.",
+          "Review reply suggestion · " + titleSuffix,
+          "Zero-cost rule-based reply suggestion. Verify facts and edit it before using it in the original channel.",
           JSON.stringify({
             conversation_id: conversationId,
             channel: conversation.channel,
             recipient_handle: conversation.contact_handle,
             reply: draftText,
-            execution_mode: "manual_only"
+            execution_mode: "manual_only",
+            generator: "rules_reply_v1"
           }),
           auth.userId
         ]
@@ -1557,7 +1513,7 @@ async function handleCustomerReplyDraft(request) {
       const saved = await client.query(
         "INSERT INTO customer_messages (conversation_id, direction, body, status, model_name, approval_request_id) " +
         "VALUES ($1, 'outbound', $2, 'pending_approval', $3, $4) RETURNING id, body, status, model_name, created_at, approval_request_id",
-        [conversationId, draftText, model, approvalId]
+        [conversationId, draftText, "rules-reply-v1", approvalId]
       );
       await client.query(
         "UPDATE customer_conversations SET status = 'drafted', last_message_at = now(), updated_at = now() WHERE id = $1",
@@ -1568,24 +1524,24 @@ async function handleCustomerReplyDraft(request) {
         ok: true,
         message: saved.rows[0],
         approval: { id: approvalId, status: "pending" },
-        model
+        engine: "rules_reply_v1",
+        note: "This reply suggestion was generated without a paid AI service. It is saved for human review and has not been sent."
       }, 201);
     } catch (error) {
       await client.query("ROLLBACK").catch(() => {});
-      console.error("Customer reply draft save failed", { code: error?.code || "UNKNOWN" });
-      return json(request, { error: "The AI reply was generated but could not be saved for approval." }, 500);
+      console.error("Customer reply suggestion save failed", { code: error?.code || "UNKNOWN" });
+      return json(request, { error: "The reply suggestion could not be saved for review." }, 500);
     } finally {
       client.release();
     }
   } catch (error) {
-    console.error("Customer reply draft failed", {
+    console.error("Customer reply suggestion failed", {
       code: error?.code || "UNKNOWN",
       name: error?.name || "UnknownError"
     });
-    return json(request, { error: "An AI reply could not be prepared. Please try again." }, 502);
+    return json(request, { error: "A reply suggestion could not be prepared. Please try again." }, 502);
   }
 }
-
 async function handleCustomerReplyApproval(request) {
   const auth = await getEngagementOwner(request);
   if (auth.error) return auth.error;
@@ -1648,7 +1604,8 @@ const STOREFRONT_EVENT_NAMES = new Set([
   "page_view",
   "product_view",
   "add_to_cart",
-  "checkout_start"
+  "checkout_start",
+  "whatsapp_click"
 ]);
 
 function cleanStorefrontText(value, maxLength = 120) {
@@ -2654,10 +2611,12 @@ export default {
         approvals,
         connections,
         socialMetrics,
-        searchQueries
+        searchQueries,
+        websiteActivity
       ] = await Promise.all([
         pool.query(
-          "SELECT count(*)::int AS total FROM website_events WHERE event_name = 'page_view' AND occurred_at >= now() - ($1 * interval '1 day')",
+          "SELECT count(*)::int AS total FROM website_events e WHERE event_name = 'page_view' AND occurred_at >= now() - ($1 * interval '1 day') " +
+          "AND NOT EXISTS (SELECT 1 FROM campaigns c WHERE c.metadata->>'utm_campaign' = e.campaign AND lower(c.name) LIKE '%test%')",
           [days]
         ),
         pool.query(
@@ -2702,6 +2661,13 @@ export default {
           "AND query_text <> '__all_queries__' AND page_url = '__all_pages__' AND country_code = 'ALL' AND device = 'ALL' " +
           "GROUP BY query_text ORDER BY clicks DESC, impressions DESC LIMIT 50",
           [days]
+        ),
+        pool.query(
+          "SELECT event_name, count(*)::int AS events, max(occurred_at)::text AS latest_event " +
+          "FROM website_events e WHERE occurred_at >= now() - ($1 * interval '1 day') " +
+          "AND NOT EXISTS (SELECT 1 FROM campaigns c WHERE c.metadata->>'utm_campaign' = e.campaign AND lower(c.name) LIKE '%test%') " +
+          "GROUP BY event_name ORDER BY event_name",
+          [days]
         )
       ]);
 
@@ -2721,6 +2687,7 @@ export default {
         connections: connections.rows,
         socialInsights: socialMetrics.rows,
         searchQueries: searchQueries.rows,
+        websiteActivity: websiteActivity.rows,
         dataStatus: "database"
       });
     } catch (error) {
