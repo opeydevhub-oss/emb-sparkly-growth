@@ -6,7 +6,8 @@ The API is deployed as a Neon Function from this directory. The Neon CLI bundles
 
 - `GET /health` — public health check; no business data.
 - `GET /api/overview?days=7|30|90` — requires a Neon Auth bearer JWT and an `owner_profiles` row matching the JWT subject with role `owner`.
-- `POST /api/ai/insights/generate` — owner-only, zero-cost rule-based analysis from connected business aggregates; saves up to three reviewable insights, uses no paid AI Gateway credits, and takes no external action.
+- `POST /api/ai/insights/generate` — owner-only, zero-cost rule-based analysis from connected business aggregates; saves up to three reviewable insights and takes no external action.
+- `POST /api/customer-engagement/drafts` — owner-only, zero-cost template reply suggestion from a manually recorded inbound message; saves a reviewable draft and never sends it.
 - `GET /api/campaigns` — owner-only campaign plans and 90-day UTM-tagged website-event counts.
 - `POST /api/campaigns` — owner-only campaign draft creation; generates a tracked EMB SPARKLY landing-page URL.
 - `PATCH /api/campaigns/:id` — owner-only approval/status transition for an existing campaign plan.
@@ -23,7 +24,7 @@ All 19 application tables have RLS enabled with no browser policies. Browser cod
 
 The function bundle must be built by the Neon CLI so dependencies are included. The GitHub Actions workflow in `.github/workflows/deploy-growth-api.yml` can do this after the repository secret `NEON_API_KEY` is configured.
 
-Target development branch: `growth-api-dev` (`br-sparkling-field-bh3u7v1i`).
+Production deployment targets the `production` Neon branch. The separate development branch is `growth-api-dev` (`br-sparkling-field-bh3u7v1i`).
 
 ## Campaign reporting boundaries
 
@@ -40,6 +41,6 @@ Campaign drafts are private planning records. Status changes do not publish post
 
 Meta and Google Search Console are connected through owner-authorised server-side OAuth.
 
-Storefront activity is collected through the first-party `POST /api/storefront/events` endpoint. It accepts only page views, product views, add-to-cart clicks, and checkout starts from the EMB SPARKLY website origin. It does not collect customer form contents, payment details, or order records.
+Storefront activity is collected through the first-party `POST /api/storefront/events` endpoint. It accepts page views, product views, add-to-cart clicks, checkout starts and WhatsApp contact-link clicks from the EMB SPARKLY website origin. It does not collect customer form contents, payment details, or order records.
 
 Supabase order changes are accepted by the authenticated server-to-server `POST /api/integrations/supabase/orders` endpoint using `SUPABASE_ORDER_SYNC_SECRET`. The dashboard stores order summaries and line items without copying customer contact fields or payment details. Confirm the store-side trigger and recent sync logs before treating order freshness as verified.
