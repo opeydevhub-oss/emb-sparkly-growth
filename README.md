@@ -17,13 +17,16 @@ A private, mobile-first growth workspace for EMB SPARKLY. The platform is intend
 - [x] Public-web prospect discovery API and lead pipeline (requires a Tavily Search API key)
 - [x] Campaign planning, owner approval states and UTM-tagged website-event reporting
 - [ ] Platform publishing, advertising spend and order-level campaign revenue attribution
-- [ ] Broader AI growth analysis and approved action workflows
+- [x] Owner-triggered AI growth analysis from connected Meta, Search Console, storefront and order aggregates (advisory only)
+- [ ] Broader AI action execution workflows beyond the existing manual campaign and customer-reply approval steps
 - [x] Installable PWA shell with network-first static assets; authenticated API data remains online-only
 - [ ] Custom dashboard domain
 
 The dashboard uses connected production data for the integrations that are live. Modules marked as pending are not presented as completed capabilities. No sample business metrics are used as real figures.
 
 The Campaigns workspace creates internal campaign briefs, approval states and tracked EMB SPARKLY landing-page URLs. Website-event reporting counts UTM-tagged page views, product views, add-to-cart clicks and checkout starts. It does not publish social posts, launch ads, spend budgets, or claim order-level revenue attribution.
+
+The Growth Signals workspace can generate up to three advisory AI insights on demand using connected Meta, Google Search Console, storefront and order aggregates. Test campaigns are excluded from the analysis input. Insights are stored for owner review; generation never publishes, messages customers, changes the storefront, or spends money. It requires an enabled Neon AI Gateway and an owner-authenticated session.
 
 ## Customer engagement boundaries
 
