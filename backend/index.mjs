@@ -1160,15 +1160,130 @@ function aiGatewayError(request, status, payload) {
 }
 
 
+function buildRuleBasedGrowthInsights(snapshot) {
+  const events = Object.fromEntries(
+    (snapshot.storefront_events_excluding_test_campaigns || [])
+      .map((row) => [row.event_name, Number(row.events) || 0])
+  );
+  const pageViews = events.page_view || 0;
+  const productViews = events.product_view || 0;
+  const addToCart = events.add_to_cart || 0;
+  const checkoutStarts = events.checkout_start || 0;
+
+  const orderRows = snapshot.order_summary || [];
+  const totalOrders = orderRows.reduce((sum, row) => sum + (Number(row.total_orders) || 0), 0);
+  const paidOrders = orderRows.reduce((sum, row) => sum + (Number(row.paid_orders) || 0), 0);
+  const unpaidOrders = orderRows.reduce((sum, row) => sum + (Number(row.unpaid_orders) || 0), 0);
+
+  const socialRows = snapshot.social_metrics || [];
+  const socialMetric = (platform, metricName) =>
+    socialRows.find((row) => row.platform === platform && row.metric_name === metricName);
+
+  const insights = [];
+
+  // Storefront journey: report the observed counts, not inferred conversion rates.
+  if (pageViews || productViews || addToCart || checkoutStarts || totalOrders) {
+    let recommendation =
+      "Keep the product page, cart and checkout steps easy to follow. Continue recording these events so the next review can compare activity over time.";
+    if (unpaidOrders > 0 || (checkoutStarts > 0 && paidOrders === 0)) {
+      recommendation =
+        "Review the order record and checkout status in the store admin. Confirm whether payment completed, whether the order is genuine, and whether delivery cost, shipping eligibility and the payment step were clear before changing marketing.";
+    } else if (productViews > 0 && addToCart === 0) {
+      recommendation =
+        "Review the product pages for clear prices, available sizes, US shipping information and a visible Add to cart action. Then check whether add-to-cart events increase after the page changes.";
+    } else if (addToCart > 0 && checkoutStarts === 0) {
+      recommendation =
+        "Review the cart page for unclear delivery charges, shipping restrictions or a hard-to-find checkout action. Test the journey on mobile and keep tracking checkout starts.";
+    }
+
+    const orderNote = totalOrders
+      ? " " + paidOrders + " of " + totalOrders + " recorded order(s) are marked paid."
+      : " No order records were found in this period.";
+    insights.push({
+      insight_type: unpaidOrders > 0 || (checkoutStarts > 0 && paidOrders === 0) ? "risk" : "opportunity",
+      title: "Review the product-to-checkout journey",
+      summary:
+        "In the last " + snapshot.period_days + " days, tracking recorded " +
+        pageViews + " page views, " + productViews + " product views, " +
+        addToCart + " add-to-cart events and " + checkoutStarts +
+        " checkout starts." + orderNote +
+        " These counts show activity, but do not identify why a shopper did or did not complete an order.",
+      recommendation,
+      confidence: 0.82
+    });
+  }
+
+  // Instagram metrics such as views/interactions are rolling snapshots: use the
+  // latest imported value rather than summing repeated snapshots together.
+  const instagramViews = socialMetric("instagram", "views");
+  const instagramInteractions = socialMetric("instagram", "total_interactions");
+  const instagramEngaged = socialMetric("instagram", "accounts_engaged");
+  if (instagramViews || instagramInteractions || instagramEngaged) {
+    const latestDate = [
+      instagramViews?.latest_date,
+      instagramInteractions?.latest_date,
+      instagramEngaged?.latest_date
+    ].filter(Boolean).sort().at(-1) || "the latest sync";
+    const views = Number(instagramViews?.latest_value ?? instagramViews?.average_value) || 0;
+    const interactions = Number(instagramInteractions?.latest_value ?? instagramInteractions?.average_value) || 0;
+    const engaged = Number(instagramEngaged?.latest_value ?? instagramEngaged?.average_value) || 0;
+    insights.push({
+      insight_type: "opportunity",
+      title: "Turn Instagram attention into product visits",
+      summary:
+        "The latest Instagram snapshot (" + latestDate + ") recorded " +
+        views + " views, " + interactions + " interactions and " +
+        engaged + " accounts engaged. These are activity counts, not proof of sales or follower growth.",
+      recommendation:
+        "For upcoming product posts, make the product price, sizes, US delivery details and direct product link easy to find, with one clear call to action. Then compare product-view and add-to-cart events after the post.",
+      confidence: 0.78
+    });
+  }
+
+  // Facebook daily metrics can be summed for the selected date range.
+  const facebookViews = socialMetric("facebook", "page_media_view");
+  const facebookEngagements = socialMetric("facebook", "page_post_engagements");
+  if ((Number(facebookViews?.period_total) || 0) > 0 ||
+      (Number(facebookEngagements?.period_total) || 0) > 0) {
+    const views = Number(facebookViews?.period_total) || 0;
+    const engagements = Number(facebookEngagements?.period_total) || 0;
+    insights.push({
+      insight_type: "performance",
+      title: "Review which Facebook posts earn engagement",
+      summary:
+        "Across " + snapshot.period_days + " days of imported Facebook metrics, the Page recorded " +
+        views + " media views and " + engagements + " post engagements. The aggregate does not identify which individual posts drove those actions.",
+      recommendation:
+        "Open Meta's post-level insights and note the posts with the strongest engagement. Reuse the clearest product presentation and call to action, then watch for corresponding product views and add-to-cart events on the store.",
+      confidence: 0.76
+    });
+  }
+
+  // Search recommendations need a meaningful number of impressions; avoid
+  // drawing conclusions from a tiny sample.
+  const search = snapshot.search_summary || {};
+  const impressions = Number(search.impressions) || 0;
+  const clicks = Number(search.clicks) || 0;
+  if (impressions >= 25 && clicks === 0) {
+    insights.push({
+      insight_type: "opportunity",
+      title: "Improve how products appear in search",
+      summary:
+        "Google Search Console recorded " + impressions +
+        " impressions and no clicks across " + snapshot.period_days +
+        " days. The current data does not identify a specific cause.",
+      recommendation:
+        "Review the product and collection page titles and descriptions for clear product names and buyer-relevant details. Recheck clicks and impressions after the next Search Console sync.",
+      confidence: 0.7
+    });
+  }
+
+  return insights.slice(0, 3);
+}
+
 async function handleGrowthInsightsGenerate(request) {
   const auth = await getEngagementOwner(request);
   if (auth.error) return auth.error;
-
-  const gatewayBase = String(process.env.NEON_AI_GATEWAY_BASE_URL || "").replace(/\/+$/, "");
-  const gatewayToken = process.env.NEON_AI_GATEWAY_TOKEN || "";
-  if (!gatewayBase || !gatewayToken) {
-    return json(request, { error: "The AI analysis service is not configured on the server.", code: "AI_GATEWAY_NOT_CONFIGURED" }, 503);
-  }
 
   let body;
   try {
@@ -1185,7 +1300,9 @@ async function handleGrowthInsightsGenerate(request) {
     const [social, search, queries, events, orders, campaigns] = await Promise.all([
       pool.query(
         "SELECT platform, metric_name, round(avg(metric_value), 2)::text AS average_value, " +
-        "round(sum(metric_value), 2)::text AS period_total, max(metric_date)::text AS latest_date, count(*)::int AS records " +
+        "round(sum(metric_value), 2)::text AS period_total, " +
+        "(array_agg(metric_value ORDER BY metric_date DESC, imported_at DESC))[1]::text AS latest_value, " +
+        "max(metric_date)::text AS latest_date, count(*)::int AS records " +
         "FROM social_metrics WHERE metric_date >= current_date - ($1 * interval '1 day') " +
         "GROUP BY platform, metric_name ORDER BY platform, metric_name",
         [days]
@@ -1214,6 +1331,7 @@ async function handleGrowthInsightsGenerate(request) {
       pool.query(
         "SELECT currency, count(*)::int AS total_orders, " +
         "count(*) FILTER (WHERE payment_status = 'paid' AND order_status NOT IN ('cancelled', 'refunded'))::int AS paid_orders, " +
+        "count(*) FILTER (WHERE payment_status <> 'paid' AND order_status NOT IN ('cancelled', 'refunded'))::int AS unpaid_orders, " +
         "coalesce(sum(total) FILTER (WHERE payment_status = 'paid' AND order_status NOT IN ('cancelled', 'refunded')), 0)::numeric(14,2)::text AS paid_revenue, " +
         "max(ordered_at)::text AS latest_order " +
         "FROM orders WHERE coalesce(ordered_at, created_at) >= now() - ($1 * interval '1 day') GROUP BY currency ORDER BY currency",
@@ -1236,91 +1354,14 @@ async function handleGrowthInsightsGenerate(request) {
       non_test_campaigns: campaigns.rows
     };
 
-    const catalogueResponse = await fetch(gatewayBase + "/v1/models", {
-      headers: { Authorization: "Bearer " + gatewayToken, Accept: "application/json" },
-      redirect: "error"
-    });
-    const catalogue = await catalogueResponse.json().catch(() => ({}));
-    if (!catalogueResponse.ok) return aiGatewayError(request, catalogueResponse.status, catalogue);
-
-    // The OpenAI-compatible /v1/models catalogue guarantees model IDs,
-    // but provider metadata such as enabled and architecture may be absent.
-    // Prefer documented Neon models by ID, then fall back to the first listed ID.
-    const availableModels = (Array.isArray(catalogue.data) ? catalogue.data : [])
-      .filter((item) => typeof item?.id === "string" && item.id.length > 0);
-    const preferredModels = [
-      "gpt-oss-120b",
-      "gpt-5-6-sol",
-      "claude-sonnet-5",
-      "kimi-k3",
-      "glm-5-2",
-      "gpt-5-mini",
-      "claude-haiku-4-5",
-      "gemini-3-flash"
-    ];
-    const model = preferredModels.find((id) => availableModels.some((item) => item.id === id)) ||
-      availableModels[0]?.id;
-    if (!model) {
-      return json(request, {
-        error: "The AI Gateway returned no available model IDs.",
-        code: "AI_MODEL_UNAVAILABLE"
-      }, 503);
-    }
-
-    const completionResponse = await fetch(gatewayBase + "/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: "Bearer " + gatewayToken,
-        "Content-Type": "application/json",
-        Accept: "application/json"
-      },
-      body: JSON.stringify({
-        model,
-        messages: [
-          {
-            role: "system",
-            content: "You are the evidence-led growth analyst for EMB SPARKLY, a US-serving online fashion and accessories business. Analyse only the supplied data. Do not invent facts, benchmarks, trends, causes, customer behaviour or missing values. Do not claim growth or decline unless the supplied data supports a comparison across time. Treat very small samples as weak evidence and say so. Ignore test campaigns and do not recommend spending money. Return at most 3 useful, distinct insights. Each item must be JSON with insight_type (performance, opportunity, or risk), title (max 90 characters), summary (max 320 characters), recommendation (max 320 characters), and confidence (number 0 to 1). If there is not enough evidence for a useful insight, return an empty array. Return only a valid JSON array, without markdown fences."
-          },
-          {
-            role: "user",
-            content: "Analyse this verified business data and return concise, evidence-based next steps. Do not propose any automatic external action. Data: " + JSON.stringify(snapshot)
-          }
-        ],
-        temperature: 0.2,
-        max_tokens: 1100
-      }),
-      redirect: "error"
-    });
-    const completion = await completionResponse.json().catch(() => ({}));
-    if (!completionResponse.ok) return aiGatewayError(request, completionResponse.status, completion);
-
-    const responseText = String(completion?.choices?.[0]?.message?.content || "").trim()
-      .replace(/^\x60{3}(?:json)?\s*/i, "").replace(/\s*\x60{3}$/, "");
-    let parsed;
-    try {
-      parsed = JSON.parse(responseText);
-    } catch {
-      return json(request, { error: "The AI service returned an unreadable analysis. Please try again.", code: "AI_RESPONSE_INVALID" }, 502);
-    }
-    const candidates = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.insights) ? parsed.insights : [];
-    const allowedTypes = new Set(["performance", "opportunity", "risk"]);
-    const insights = candidates.slice(0, 3).map((item) => ({
-      insight_type: allowedTypes.has(String(item?.insight_type || "").toLowerCase())
-        ? String(item.insight_type).toLowerCase()
-        : "opportunity",
-      title: safeEngagementText(item?.title, 90),
-      summary: safeEngagementText(item?.summary, 320),
-      recommendation: safeEngagementText(item?.recommendation, 320),
-      confidence: Math.max(0, Math.min(1, Number(item?.confidence) || 0))
-    })).filter((item) => item.title && item.summary);
-
+    const insights = buildRuleBasedGrowthInsights(snapshot);
     if (!insights.length) {
       return json(request, {
         ok: true,
         generated: 0,
         insights: [],
-        message: "The available data is still too limited for a reliable new recommendation. Sync more real activity and try again.",
-        model
+        engine: "rules_engine_v1",
+        message: "There is not enough verified activity to make a useful recommendation yet. Sync Meta, Search Console or storefront activity, then try again."
       });
     }
 
@@ -1339,23 +1380,32 @@ async function handleGrowthInsightsGenerate(request) {
             insight.summary,
             insight.recommendation || null,
             insight.confidence,
-            model,
+            "rules-engine-v1",
             JSON.stringify(snapshot),
-            JSON.stringify({ period_days: days, source: "neon_ai_gateway", generated_by: auth.userId })
+            JSON.stringify({
+              period_days: days,
+              source: "rules_engine_v1",
+              generated_by: auth.userId,
+              paid_ai_gateway_used: false
+            })
           ]
         );
         saved.push(result.rows[0]);
       }
       await client.query(
         "INSERT INTO activity_logs (actor_id, action, entity_type, summary, metadata) " +
-        "VALUES ($1, 'ai_growth_analysis_generated', 'ai_insight', $2, $3::jsonb)",
-        [auth.userId, "Generated " + saved.length + " evidence-based growth insight(s)", JSON.stringify({ period_days: days, model })]
+        "VALUES ($1, 'growth_analysis_generated', 'ai_insight', $2, $3::jsonb)",
+        [
+          auth.userId,
+          "Generated " + saved.length + " evidence-based rule-based growth insight(s)",
+          JSON.stringify({ period_days: days, engine: "rules_engine_v1", paid_ai_gateway_used: false })
+        ]
       );
       await client.query("COMMIT");
     } catch (error) {
       await client.query("ROLLBACK").catch(() => {});
       console.error("Growth insight save failed", { code: error?.code || "UNKNOWN" });
-      return json(request, { error: "The AI analysis was generated but could not be saved.", code: "AI_INSIGHT_SAVE_FAILED" }, 500);
+      return json(request, { error: "The analysis was created but could not be saved.", code: "GROWTH_INSIGHT_SAVE_FAILED" }, 500);
     } finally {
       client.release();
     }
@@ -1364,18 +1414,17 @@ async function handleGrowthInsightsGenerate(request) {
       ok: true,
       generated: saved.length,
       insights: saved,
-      message: saved.length + " evidence-based growth insight(s) saved for review. No external action was taken.",
-      model
+      engine: "rules_engine_v1",
+      message: saved.length + " evidence-based growth insight(s) saved for review. This zero-cost analysis used connected business data and did not call a paid AI service or take external action."
     }, 201);
   } catch (error) {
     console.error("Growth insight generation failed", {
       code: error?.code || "UNKNOWN",
       name: error?.name || "UnknownError"
     });
-    return json(request, { error: "Growth analysis could not be generated. Please try again.", code: "AI_INSIGHT_GENERATION_FAILED" }, 502);
+    return json(request, { error: "Growth analysis could not be generated. Please try again.", code: "GROWTH_INSIGHT_GENERATION_FAILED" }, 502);
   }
 }
-
 async function handleCustomerReplyDraft(request) {
   const auth = await getEngagementOwner(request);
   if (auth.error) return auth.error;
