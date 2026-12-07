@@ -791,30 +791,34 @@ function isJwtFresh(value, safetyWindowMs = 60000) {
 }
 
 async function getSessionToken(maxAttempts = 2, options = {}) {
-  // Neon Auth JWTs are short-lived (15 minutes by default). Never reuse a token
-  // that is expired or close to expiry, even while the browser session remains
-  // signed in. The /token endpoint issues a fresh API JWT from the session cookie.
+  // Never reuse an expired or near-expiry JWT.
   if (!options.forceRefresh && isJwtFresh(sessionJwt)) return sessionJwt;
 
+  let lastError = null;
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     try {
       const token = await withTimeout(
         getJWTToken(),
         10000,
-        "Your secure sign-in session did not respond in time."
+        "Neon Auth did not finish issuing an API token within 10 seconds."
       );
       if (isJwtFresh(token)) {
         sessionJwt = token;
         return token;
       }
       sessionJwt = null;
-      console.info("Neon Auth returned a token that is expired or missing an expiry.");
+      const expiry = jwtExpiresAt(token);
+      lastError = new Error(expiry
+        ? "Neon Auth returned a JWT that expires too soon."
+        : "Neon Auth returned a JWT without a readable exp claim.");
+      console.info(lastError.message);
     } catch (error) {
-      console.info("Refreshing the signed API session:", error?.message || "token not ready");
+      lastError = error instanceof Error ? error : new Error(String(error));
+      console.warn("Neon Auth API token retrieval failed:", lastError.message);
     }
     if (attempt < maxAttempts - 1) await wait(350);
   }
-  return null;
+  throw lastError || new Error("Neon Auth could not provide an API JWT.");
 }
 
 function clearMetricPlaceholders() {
