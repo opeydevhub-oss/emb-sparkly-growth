@@ -6,6 +6,9 @@ The API is deployed as a Neon Function from this directory. The Neon CLI bundles
 
 - `GET /health` — public health check; no business data.
 - `GET /api/overview?days=7|30|90` — requires a Neon Auth bearer JWT and an `owner_profiles` row matching the JWT subject with role `owner`.
+- `GET /api/campaigns` — owner-only campaign plans and 90-day UTM-tagged website-event counts.
+- `POST /api/campaigns` — owner-only campaign draft creation; generates a tracked EMB SPARKLY landing-page URL.
+- `PATCH /api/campaigns/:id` — owner-only approval/status transition for an existing campaign plan.
 
 The overview is read-only. It returns aggregate metrics, recent opportunities and insights, approval counts, and safe connection status fields. It never returns OAuth tokens or customer contact/payment details.
 
@@ -21,6 +24,10 @@ The function bundle must be built by the Neon CLI so dependencies are included. 
 
 Target development branch: `growth-api-dev` (`br-sparkling-field-bh3u7v1i`).
 
+## Campaign reporting boundaries
+
+Campaign drafts are private planning records. Status changes do not publish posts or launch ads. UTM attribution counts only website events received with the generated `utm_campaign` value; platform impressions, advertising spend and order-level campaign revenue are not included.
+
 ## Owner setup still required
 
 1. The authorised EMB SPARKLY owner signs up through the production login page and completes email verification.
@@ -34,4 +41,4 @@ Meta and Google Search Console are connected through owner-authorised server-sid
 
 Storefront activity is collected through the first-party `POST /api/storefront/events` endpoint. It accepts only page views, product views, add-to-cart clicks, and checkout starts from the EMB SPARKLY website origin. It does not collect customer form contents, payment details, or order records.
 
-Supabase order syncing remains a separate pending integration. Do not mark order reporting as live until a secure server-side sync is added.
+Supabase order changes are accepted by the authenticated server-to-server `POST /api/integrations/supabase/orders` endpoint using `SUPABASE_ORDER_SYNC_SECRET`. The dashboard stores order summaries and line items without copying customer contact fields or payment details. Confirm the store-side trigger and recent sync logs before treating order freshness as verified.
