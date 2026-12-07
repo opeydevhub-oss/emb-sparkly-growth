@@ -15,12 +15,15 @@ A private, mobile-first growth workspace for EMB SPARKLY. The platform is intend
 - [ ] Direct Instagram, Facebook Messenger and WhatsApp messaging permissions and sending
 - [ ] Automatic enquiry ingestion from social messaging channels
 - [x] Public-web prospect discovery API and lead pipeline (requires a Tavily Search API key)
-- [ ] Campaign creation, attribution and performance reporting
+- [x] Campaign planning, owner approval states and UTM-tagged website-event reporting
+- [ ] Platform publishing, advertising spend and order-level campaign revenue attribution
 - [ ] Broader AI growth analysis and approved action workflows
-- [ ] PWA install and offline shell verification
+- [x] Installable PWA shell with network-first static assets; authenticated API data remains online-only
 - [ ] Custom dashboard domain
 
 The dashboard uses connected production data for the integrations that are live. Modules marked as pending are not presented as completed capabilities. No sample business metrics are used as real figures.
+
+The Campaigns workspace creates internal campaign briefs, approval states and tracked EMB SPARKLY landing-page URLs. Website-event reporting counts UTM-tagged page views, product views, add-to-cart clicks and checkout starts. It does not publish social posts, launch ads, spend budgets, or claim order-level revenue attribution.
 
 ## Customer engagement boundaries
 
