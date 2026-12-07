@@ -17,20 +17,20 @@ A private, mobile-first growth workspace for EMB SPARKLY. The platform is intend
 - [x] Public-web prospect discovery API and lead pipeline (requires a Tavily Search API key)
 - [x] Campaign planning, owner approval states and UTM-tagged website-event reporting
 - [ ] Platform publishing, advertising spend and order-level campaign revenue attribution
-- [x] Owner-triggered AI growth analysis from connected Meta, Search Console, storefront and order aggregates (advisory only)
+- [x] Owner-triggered zero-cost, rule-based growth analysis from connected Meta, Search Console, storefront and order aggregates (advisory only)
 - [ ] Broader AI action execution workflows beyond the existing manual campaign and customer-reply approval steps
 - [x] Installable PWA shell with network-first static assets; authenticated API data remains online-only
 - [ ] Custom dashboard domain
 
 The dashboard uses connected production data for the integrations that are live. Modules marked as pending are not presented as completed capabilities. No sample business metrics are used as real figures.
 
-The Campaigns workspace creates internal campaign briefs, approval states and tracked EMB SPARKLY landing-page URLs. Website-event reporting counts UTM-tagged page views, product views, add-to-cart clicks and checkout starts. It does not publish social posts, launch ads, spend budgets, or claim order-level revenue attribution.
+The Campaigns workspace creates internal campaign briefs, approval states and tracked EMB SPARKLY landing-page URLs. Website-event reporting counts UTM-tagged page views, product views, add-to-cart clicks, checkout starts and WhatsApp contact-link clicks. A contact-link click is not a confirmed message or conversation. It does not publish social posts, launch ads, spend budgets, or claim order-level revenue attribution.
 
-The Growth Signals workspace can generate up to three advisory AI insights on demand using connected Meta, Google Search Console, storefront and order aggregates. Test campaigns are excluded from the analysis input. Insights are stored for owner review; generation never publishes, messages customers, changes the storefront, or spends money. It requires an enabled Neon AI Gateway and an owner-authenticated session.
+The Growth Signals workspace can generate up to three advisory recommendations on demand using a deterministic, zero-cost rules engine and connected Meta, Google Search Console, storefront and order aggregates. Test campaigns are excluded from both the Growth Signals input and the Overview visit count. Recommendations are stored for owner review; generation never publishes, messages customers, changes the storefront, or spends money. It requires an owner-authenticated session but does not require paid AI Gateway credits.
 
 ## Customer engagement boundaries
 
-Customer enquiries can currently be recorded manually in the private workspace. The social media manager handles replies directly in the original channel. The existing Meta integration is read-only: it imports Facebook and Instagram insights but does not ingest messages, publish content or manage advertising.
+Customer enquiries can currently be recorded manually in the private workspace. The inbox can prepare conservative, zero-cost reply suggestions from the latest recorded message and save them for review; the social media manager still checks and uses the original channel. No customer messages are sent by the dashboard. The existing Meta integration is read-only: it imports Facebook and Instagram insights but does not ingest messages, publish content or manage advertising.
 
 The Lead discovery workspace searches a licensed public web index for publicly indexed pages matching explicit buying-interest language. It searches worldwide public Facebook, Instagram, Reddit and wider web results for direct buying requests, shop recommendations and unmet product-demand signals. It saves source links and snippets, scores likely intent, deduplicates URLs and supports manual qualification, contact tracking and conversion stages. Live discovery requires `TAVILY_API_KEY` to be configured as a production API secret. Results remain unverified until a person opens the original page and checks the context. The service does not read private posts or hidden comments, harvest personal contact details, or send outreach messages. See [the setup guide](docs/LEAD_DISCOVERY_SETUP.md) for where to create the key, where to store it in GitHub Actions, and how to deploy it to Neon.
 
@@ -39,7 +39,7 @@ The Lead discovery workspace searches a licensed public web index for publicly i
 1. **One business first:** the first release is for EMB SPARKLY and its owner, not a multi-tenant SaaS.
 2. **Human ownership:** the social media manager handles customer replies. Any public publishing, spending or account change requires explicit business-owner approval and a separately authorised connection.
 3. **Protect the storefront:** tracking is asynchronous and minimal; it does not block checkout or capture form/payment details.
-4. **Keep secrets server-side:** database credentials, Meta tokens, Google credentials and AI Gateway tokens must never be placed in browser code or committed to Git.
+4. **Keep secrets server-side:** database credentials, Meta tokens, Google credentials and provider API tokens must never be placed in browser code or committed to Git.
 5. **Provider-neutral commerce:** store orders are read from the connected Supabase project and synchronised to the Growth database without copying customer contact fields.
 6. **Mobile-first PWA:** the workspace should work well on phones and be installable.
 7. **Auditable operations:** syncs, approvals, failures and important changes should be logged.

@@ -280,6 +280,7 @@
             <article class="panel engagement-thread-panel">
               <div class="panel-heading">
                 <div><h3 id="threadTitle">Conversation</h3><p id="threadSubtitle">Select an enquiry from your inbox.</p></div>
+                <button class="text-link" type="button" id="draftReplyButton" disabled>Draft reply suggestion</button>
               </div>
               <div class="conversation-thread" id="conversationThread">
                 <div class="detail-empty"><strong>No conversation selected</strong><p>Choose an enquiry to review the conversation. Reply to the customer through the original channel.</p></div>
@@ -347,7 +348,7 @@
         <section class="workspace-view" id="website" data-view="website" hidden aria-labelledby="websiteTitle">
           <div class="view-heading"><div><div class="eyebrow">STORE PERFORMANCE</div><h1 id="websiteTitle">Website intelligence</h1><p>Traffic and order indicators reported by the connected EMB SPARKLY store.</p></div><span class="view-count">LIVE METRICS</span></div>
           <section class="metric-grid metric-grid-three"><article class="metric-card"><div class="metric-top"><span>Store visits</span><span class="metric-symbol green">↗</span></div><div class="metric-value" id="websiteVisits">—</div><div class="metric-foot">Selected period</div></article><article class="metric-card"><div class="metric-top"><span>Orders</span><span class="metric-symbol gold">▣</span></div><div class="metric-value" id="websiteOrders">—</div><div class="metric-foot">Non-cancelled, non-refunded</div></article><article class="metric-card"><div class="metric-top"><span>Paid revenue</span><span class="metric-symbol green">$</span></div><div class="metric-value" id="websiteRevenue">—</div><div class="metric-foot">Paid orders only</div></article></section>
-          <article class="panel page-panel"><div class="panel-heading"><div><h3>Website activity</h3><p id="websitePeriodSummary">Live period summary will appear here.</p></div></div><div class="detail-empty"><strong>Daily activity breakdown is not available yet</strong><p>The current data connection provides totals. A daily timeline will be added when event-level reporting is available.</p></div></article>
+          <article class="panel page-panel"><div class="panel-heading"><div><h3>Website activity</h3><p id="websitePeriodSummary">Live period summary will appear here.</p></div></div><div class="metric-grid metric-grid-three" id="websiteActivityGrid"><div class="detail-empty"><strong>No storefront activity yet</strong><p>Verified website events will appear after the next data refresh.</p></div></div><p class="form-note">Counts exclude events attributed to campaigns marked as tests. WhatsApp clicks measure opening the contact link, not a confirmed conversation.</p></article>
         </section>
 
         <section class="workspace-view" id="search" data-view="search" hidden aria-labelledby="searchTitle">
