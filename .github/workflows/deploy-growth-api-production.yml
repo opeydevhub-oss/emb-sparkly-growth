@@ -199,4 +199,12 @@ jobs:
           });
           console.log("Customer reply approval without credentials:", customerApproval.status);
           if (customerApproval.status !== 401) process.exit(1);
+
+          const growthInsights = await fetch(base + "/api/ai/insights/generate", {
+            method: "POST",
+            headers: { Origin: origin, "Content-Type": "application/json" },
+            body: "{}"
+          });
+          console.log("Growth insight generation without credentials:", growthInsights.status);
+          if (growthInsights.status !== 401) process.exit(1);
           NODE

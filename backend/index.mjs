@@ -1159,6 +1159,209 @@ function aiGatewayError(request, status, payload) {
   return json(request, { error: "The AI reply service is temporarily unavailable.", code: "AI_GATEWAY_UNAVAILABLE" }, 502);
 }
 
+
+async function handleGrowthInsightsGenerate(request) {
+  const auth = await getEngagementOwner(request);
+  if (auth.error) return auth.error;
+
+  const gatewayBase = String(process.env.NEON_AI_GATEWAY_BASE_URL || "").replace(/\/+$/, "");
+  const gatewayToken = process.env.NEON_AI_GATEWAY_TOKEN || "";
+  if (!gatewayBase || !gatewayToken) {
+    return json(request, { error: "The AI analysis service is not configured on the server.", code: "AI_GATEWAY_NOT_CONFIGURED" }, 503);
+  }
+
+  let body;
+  try {
+    const raw = await request.text();
+    if (raw.length > 1000) return json(request, { error: "Request is too large" }, 413);
+    body = raw ? JSON.parse(raw) : {};
+  } catch {
+    return json(request, { error: "Invalid analysis request" }, 400);
+  }
+  const requestedDays = Number(body?.days || 30);
+  const days = [7, 30, 90].includes(requestedDays) ? requestedDays : 30;
+
+  try {
+    const [social, search, queries, events, orders, campaigns] = await Promise.all([
+      pool.query(
+        "SELECT platform, metric_name, round(avg(metric_value), 2)::text AS average_value, " +
+        "round(sum(metric_value), 2)::text AS period_total, max(metric_date)::text AS latest_date, count(*)::int AS records " +
+        "FROM social_metrics WHERE metric_date >= current_date - ($1 * interval '1 day') " +
+        "GROUP BY platform, metric_name ORDER BY platform, metric_name",
+        [days]
+      ),
+      pool.query(
+        "SELECT coalesce(sum(clicks), 0)::int AS clicks, coalesce(sum(impressions), 0)::int AS impressions, " +
+        "count(*)::int AS daily_records, max(metric_date)::text AS latest_date " +
+        "FROM search_metrics WHERE metric_date >= current_date - ($1::integer * interval '1 day') " +
+        "AND query_text = '__all_queries__' AND page_url = '__all_pages__' AND country_code = 'ALL' AND device = 'ALL'",
+        [days]
+      ),
+      pool.query(
+        "SELECT query_text, sum(clicks)::int AS clicks, sum(impressions)::int AS impressions " +
+        "FROM search_metrics WHERE metric_date >= current_date - ($1::integer * interval '1 day') " +
+        "AND query_text <> '__all_queries__' AND page_url = '__all_pages__' AND country_code = 'ALL' AND device = 'ALL' " +
+        "GROUP BY query_text ORDER BY clicks DESC, impressions DESC LIMIT 10",
+        [days]
+      ),
+      pool.query(
+        "SELECT event_name, count(*)::int AS events, max(occurred_at)::text AS latest_event " +
+        "FROM website_events e WHERE occurred_at >= now() - ($1 * interval '1 day') " +
+        "AND NOT EXISTS (SELECT 1 FROM campaigns c WHERE c.metadata->>'utm_campaign' = e.campaign AND lower(c.name) LIKE '%test%') " +
+        "GROUP BY event_name ORDER BY event_name",
+        [days]
+      ),
+      pool.query(
+        "SELECT currency, count(*)::int AS total_orders, " +
+        "count(*) FILTER (WHERE payment_status = 'paid' AND order_status NOT IN ('cancelled', 'refunded'))::int AS paid_orders, " +
+        "coalesce(sum(total) FILTER (WHERE payment_status = 'paid' AND order_status NOT IN ('cancelled', 'refunded')), 0)::numeric(14,2)::text AS paid_revenue, " +
+        "max(ordered_at)::text AS latest_order " +
+        "FROM orders WHERE coalesce(ordered_at, created_at) >= now() - ($1 * interval '1 day') GROUP BY currency ORDER BY currency",
+        [days]
+      ),
+      pool.query(
+        "SELECT name, objective, status FROM campaigns WHERE lower(name) NOT LIKE '%test%' " +
+        "ORDER BY updated_at DESC LIMIT 10"
+      )
+    ]);
+
+    const snapshot = {
+      business: "EMB SPARKLY",
+      period_days: days,
+      social_metrics: social.rows,
+      search_summary: search.rows[0] || {},
+      top_search_queries: queries.rows,
+      storefront_events_excluding_test_campaigns: events.rows,
+      order_summary: orders.rows,
+      non_test_campaigns: campaigns.rows
+    };
+
+    const catalogueResponse = await fetch(gatewayBase + "/v1/models", {
+      headers: { Authorization: "Bearer " + gatewayToken, Accept: "application/json" },
+      redirect: "error"
+    });
+    const catalogue = await catalogueResponse.json().catch(() => ({}));
+    if (!catalogueResponse.ok) return aiGatewayError(request, catalogueResponse.status, catalogue);
+
+    const enabledModels = (Array.isArray(catalogue.data) ? catalogue.data : [])
+      .filter((model) => model?.enabled === true &&
+        (model?.architecture?.output_modalities || []).includes("text"));
+    const preferredModels = ["gemini-3-flash", "gpt-5-mini", "claude-haiku-4-5"];
+    const model = preferredModels.find((id) => enabledModels.some((item) => item.id === id)) ||
+      enabledModels[0]?.id;
+    if (!model) {
+      return json(request, { error: "No text-generation model is enabled for this AI Gateway.", code: "AI_MODEL_UNAVAILABLE" }, 503);
+    }
+
+    const completionResponse = await fetch(gatewayBase + "/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + gatewayToken,
+        "Content-Type": "application/json",
+        Accept: "application/json"
+      },
+      body: JSON.stringify({
+        model,
+        messages: [
+          {
+            role: "system",
+            content: "You are the evidence-led growth analyst for EMB SPARKLY, a US-serving online fashion and accessories business. Analyse only the supplied data. Do not invent facts, benchmarks, trends, causes, customer behaviour or missing values. Do not claim growth or decline unless the supplied data supports a comparison across time. Treat very small samples as weak evidence and say so. Ignore test campaigns and do not recommend spending money. Return at most 3 useful, distinct insights. Each item must be JSON with insight_type (performance, opportunity, or risk), title (max 90 characters), summary (max 320 characters), recommendation (max 320 characters), and confidence (number 0 to 1). If there is not enough evidence for a useful insight, return an empty array. Return only a valid JSON array, without markdown fences."
+          },
+          {
+            role: "user",
+            content: "Analyse this verified business data and return concise, evidence-based next steps. Do not propose any automatic external action. Data: " + JSON.stringify(snapshot)
+          }
+        ],
+        temperature: 0.2,
+        max_tokens: 1100
+      }),
+      redirect: "error"
+    });
+    const completion = await completionResponse.json().catch(() => ({}));
+    if (!completionResponse.ok) return aiGatewayError(request, completionResponse.status, completion);
+
+    const responseText = String(completion?.choices?.[0]?.message?.content || "").trim()
+      .replace(/^\x60{3}(?:json)?\s*/i, "").replace(/\s*\x60{3}$/, "");
+    let parsed;
+    try {
+      parsed = JSON.parse(responseText);
+    } catch {
+      return json(request, { error: "The AI service returned an unreadable analysis. Please try again.", code: "AI_RESPONSE_INVALID" }, 502);
+    }
+    const candidates = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.insights) ? parsed.insights : [];
+    const allowedTypes = new Set(["performance", "opportunity", "risk"]);
+    const insights = candidates.slice(0, 3).map((item) => ({
+      insight_type: allowedTypes.has(String(item?.insight_type || "").toLowerCase())
+        ? String(item.insight_type).toLowerCase()
+        : "opportunity",
+      title: safeEngagementText(item?.title, 90),
+      summary: safeEngagementText(item?.summary, 320),
+      recommendation: safeEngagementText(item?.recommendation, 320),
+      confidence: Math.max(0, Math.min(1, Number(item?.confidence) || 0))
+    })).filter((item) => item.title && item.summary);
+
+    if (!insights.length) {
+      return json(request, {
+        ok: true,
+        generated: 0,
+        insights: [],
+        message: "The available data is still too limited for a reliable new recommendation. Sync more real activity and try again.",
+        model
+      });
+    }
+
+    const client = await pool.connect();
+    const saved = [];
+    try {
+      await client.query("BEGIN");
+      for (const insight of insights) {
+        const result = await client.query(
+          "INSERT INTO ai_insights (insight_type, title, summary, recommendation, confidence, model_name, input_summary, status, metadata) " +
+          "VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, 'new', $8::jsonb) " +
+          "RETURNING id, insight_type, title, summary, recommendation, confidence, status, generated_at",
+          [
+            insight.insight_type,
+            insight.title,
+            insight.summary,
+            insight.recommendation || null,
+            insight.confidence,
+            model,
+            JSON.stringify(snapshot),
+            JSON.stringify({ period_days: days, source: "neon_ai_gateway", generated_by: auth.userId })
+          ]
+        );
+        saved.push(result.rows[0]);
+      }
+      await client.query(
+        "INSERT INTO activity_logs (actor_id, action, entity_type, summary, metadata) " +
+        "VALUES ($1, 'ai_growth_analysis_generated', 'ai_insight', $2, $3::jsonb)",
+        [auth.userId, "Generated " + saved.length + " evidence-based growth insight(s)", JSON.stringify({ period_days: days, model })]
+      );
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => {});
+      console.error("Growth insight save failed", { code: error?.code || "UNKNOWN" });
+      return json(request, { error: "The AI analysis was generated but could not be saved.", code: "AI_INSIGHT_SAVE_FAILED" }, 500);
+    } finally {
+      client.release();
+    }
+
+    return json(request, {
+      ok: true,
+      generated: saved.length,
+      insights: saved,
+      message: saved.length + " evidence-based growth insight(s) saved for review. No external action was taken.",
+      model
+    }, 201);
+  } catch (error) {
+    console.error("Growth insight generation failed", {
+      code: error?.code || "UNKNOWN",
+      name: error?.name || "UnknownError"
+    });
+    return json(request, { error: "Growth analysis could not be generated. Please try again.", code: "AI_INSIGHT_GENERATION_FAILED" }, 502);
+  }
+}
+
 async function handleCustomerReplyDraft(request) {
   const auth = await getEngagementOwner(request);
   if (auth.error) return auth.error;
@@ -1459,7 +1662,16 @@ async function handleSupabaseOrderSync(request) {
     safeItems.push({ name, quantity, unitPrice, lineTotal: Number((unitPrice * quantity).toFixed(2)) });
   }
 
-  const mappedStatus = status === "delivered" ? "completed" : status;
+  const allowedOrderStatuses = new Set(["pending", "processing", "fulfilled", "completed", "cancelled", "refunded", "unknown"]);
+  const allowedPaymentStatuses = new Set(["pending", "paid", "partially_paid", "refunded", "failed", "unknown"]);
+  const mappedStatus = status === "delivered"
+    ? "completed"
+    : status === "shipped"
+      ? "fulfilled"
+      : allowedOrderStatuses.has(status) ? status : "unknown";
+  const mappedPaymentStatus = paymentStatus === "unpaid"
+    ? "pending"
+    : allowedPaymentStatuses.has(paymentStatus) ? paymentStatus : "unknown";
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -1474,7 +1686,7 @@ async function handleSupabaseOrderSync(request) {
       [
         externalOrderId,
         mappedStatus,
-        paymentStatus,
+        mappedPaymentStatus,
         total,
         orderedAt.toISOString(),
         JSON.stringify({ source_project: "embsparkly_supabase", automatic_sync: true, source_status: status })
@@ -2284,6 +2496,10 @@ export default {
 
     if (url.pathname === "/api/customer-engagement/conversations" && request.method === "POST") {
       return handleCustomerConversationCreate(request);
+    }
+
+    if (url.pathname === "/api/ai/insights/generate" && request.method === "POST") {
+      return handleGrowthInsightsGenerate(request);
     }
 
     if (url.pathname === "/api/customer-engagement/drafts" && request.method === "POST") {
