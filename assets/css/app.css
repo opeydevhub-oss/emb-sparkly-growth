@@ -707,3 +707,200 @@ html[data-theme="dark"] .lead-discovered-date { color:#aebcaf; }
 @media (max-width:390px) {
   .lead-search-form, .lead-stats-grid, .lead-strategy-grid { grid-template-columns:1fr; }
 }
+
+
+
+/* Campaign planning and UTM reporting */
+.campaign-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 16px 0;
+}
+.campaign-workspace-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(250px, .85fr);
+  gap: 16px;
+  align-items: start;
+}
+.campaign-form-panel,
+.campaign-guidance-panel,
+.campaign-list-panel { padding: 22px; }
+.campaign-form {
+  display: grid;
+  gap: 13px;
+}
+.campaign-form-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.campaign-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: #64766b;
+  font-size: 11px;
+  font-weight: 700;
+}
+.campaign-field input,
+.campaign-field select,
+.campaign-field textarea {
+  width: 100%;
+  min-height: 40px;
+  padding: 10px 11px;
+  border: 1px solid #e1e8e1;
+  border-radius: 7px;
+  outline: none;
+  background: #fff;
+  color: #30483b;
+  font: 500 12px Jost, sans-serif;
+}
+.campaign-field textarea { min-height: 76px; resize: vertical; line-height: 1.5; }
+.campaign-field input:focus,
+.campaign-field select:focus,
+.campaign-field textarea:focus { border-color: #7d9b84; box-shadow: 0 0 0 3px rgba(84, 127, 96, .10); }
+.campaign-form-message {
+  min-height: 16px;
+  margin: 0;
+  color: #78877e;
+  font-size: 11px;
+}
+.campaign-form-message[data-state="success"] { color: #32714c; }
+.campaign-form-message[data-state="error"] { color: #b5473c; }
+.campaign-form-message[data-state="loading"] { color: #8b7544; }
+.campaign-guidance-panel .eyebrow { margin-bottom: 9px; }
+.campaign-guidance-panel h3 {
+  margin: 0 0 8px;
+  color: var(--forest);
+  font: 700 21px Cormorant Garamond, serif;
+}
+.campaign-guidance-panel > p {
+  margin: 0 0 14px;
+  color: #839087;
+  font-size: 12px;
+  line-height: 1.65;
+}
+.campaign-guidance-step {
+  display: grid;
+  gap: 3px;
+  padding: 12px 0;
+  border-top: 1px solid #edf0eb;
+}
+.campaign-guidance-step strong { color: #4d6557; font-size: 12px; }
+.campaign-guidance-step span { color: #8c9990; font-size: 11px; line-height: 1.55; }
+.campaign-guidance-panel .campaign-safety-note {
+  margin-top: 10px;
+  padding: 11px;
+  border-radius: 7px;
+  background: #f8f5ec;
+  color: #89774f;
+  font-size: 10px;
+}
+.campaign-list-panel { margin-top: 16px; }
+#campaignList { display: grid; gap: 12px; }
+.campaign-record {
+  padding: 16px;
+  border: 1px solid #e8ece7;
+  border-radius: 9px;
+  background: #fff;
+}
+.campaign-record-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.campaign-record-header h3 {
+  margin: 0 0 3px;
+  color: var(--forest);
+  font: 700 19px Cormorant Garamond, serif;
+}
+.campaign-record-header p,
+.campaign-record-meta {
+  margin: 0;
+  color: #8a978e;
+  font-size: 10px;
+  line-height: 1.6;
+}
+.campaign-status {
+  flex: 0 0 auto;
+  padding: 5px 8px;
+  border-radius: 20px;
+  background: #f1f3ef;
+  color: #657267;
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+.campaign-status-pending-approval { background: #fbf4e5; color: #9a783c; }
+.campaign-status-approved,
+.campaign-status-active { background: #eaf4ed; color: #35734c; }
+.campaign-status-rejected { background: #fbeceb; color: #ad5148; }
+.campaign-record-meta { margin-top: 9px; }
+.campaign-record-details { display: grid; gap: 4px; margin-top: 8px; }
+.campaign-record-details p { margin: 0; color: #68796e; font-size: 11px; line-height: 1.55; }
+.campaign-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 13px 0;
+}
+.campaign-metric {
+  display: grid;
+  gap: 3px;
+  padding: 10px;
+  border-radius: 7px;
+  background: #f7f9f6;
+}
+.campaign-metric strong { color: var(--forest); font: 700 19px Cormorant Garamond, serif; }
+.campaign-metric span { color: #89958d; font-size: 9px; }
+.campaign-tracking {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px;
+  border-radius: 7px;
+  background: #f8faf7;
+}
+.campaign-tracking span { color: #87948a; font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+.campaign-tracking a {
+  overflow-wrap: anywhere;
+  color: #54765d;
+  font-size: 10px;
+  line-height: 1.5;
+}
+.campaign-record-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
+.campaign-record-actions .button { min-height: 33px; font-size: 10px; }
+.campaign-reporting-note { margin: 12px 0 0; color: #909b93; font-size: 10px; line-height: 1.55; }
+.campaign-empty { padding: 22px 10px; }
+html[data-theme="dark"] .campaign-field { color: #c2cfc5; }
+html[data-theme="dark"] .campaign-field input,
+html[data-theme="dark"] .campaign-field select,
+html[data-theme="dark"] .campaign-field textarea,
+html[data-theme="dark"] .campaign-record { border-color: #354a3d; background: #1d3027; color: #e3ece5; }
+html[data-theme="dark"] .campaign-guidance-step { border-color: #354a3d; }
+html[data-theme="dark"] .campaign-guidance-panel h3,
+html[data-theme="dark"] .campaign-record-header h3,
+html[data-theme="dark"] .campaign-metric strong { color: #dce9dd; }
+html[data-theme="dark"] .campaign-guidance-step strong,
+html[data-theme="dark"] .campaign-record-details p { color: #c1d1c5; }
+html[data-theme="dark"] .campaign-guidance-panel > p,
+html[data-theme="dark"] .campaign-record-header p,
+html[data-theme="dark"] .campaign-record-meta,
+html[data-theme="dark"] .campaign-reporting-note { color: #9cac9f; }
+html[data-theme="dark"] .campaign-metric,
+html[data-theme="dark"] .campaign-tracking { background: #263b30; }
+html[data-theme="dark"] .campaign-guidance-panel .campaign-safety-note { background: #3a3527; color: #dfc991; }
+@media (max-width: 900px) {
+  .campaign-workspace-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 620px) {
+  .campaign-summary-grid { grid-template-columns: 1fr 1fr; }
+  .campaign-form-row { grid-template-columns: 1fr; }
+  .campaign-metrics { grid-template-columns: 1fr 1fr; }
+  .campaign-record-header { flex-direction: column; align-items: flex-start; }
+  .campaign-form-panel,
+  .campaign-guidance-panel,
+  .campaign-list-panel { padding: 16px; }
+}
