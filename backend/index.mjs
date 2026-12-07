@@ -1662,7 +1662,16 @@ async function handleSupabaseOrderSync(request) {
     safeItems.push({ name, quantity, unitPrice, lineTotal: Number((unitPrice * quantity).toFixed(2)) });
   }
 
-  const mappedStatus = status === "delivered" ? "completed" : status;
+  const allowedOrderStatuses = new Set(["pending", "processing", "fulfilled", "completed", "cancelled", "refunded", "unknown"]);
+  const allowedPaymentStatuses = new Set(["pending", "paid", "partially_paid", "refunded", "failed", "unknown"]);
+  const mappedStatus = status === "delivered"
+    ? "completed"
+    : status === "shipped"
+      ? "fulfilled"
+      : allowedOrderStatuses.has(status) ? status : "unknown";
+  const mappedPaymentStatus = paymentStatus === "unpaid"
+    ? "pending"
+    : allowedPaymentStatuses.has(paymentStatus) ? paymentStatus : "unknown";
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -1677,7 +1686,7 @@ async function handleSupabaseOrderSync(request) {
       [
         externalOrderId,
         mappedStatus,
-        paymentStatus,
+        mappedPaymentStatus,
         total,
         orderedAt.toISOString(),
         JSON.stringify({ source_project: "embsparkly_supabase", automatic_sync: true, source_status: status })
