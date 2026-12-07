@@ -39,7 +39,7 @@ The Lead discovery workspace searches a licensed public web index for publicly i
 1. **One business first:** the first release is for EMB SPARKLY and its owner, not a multi-tenant SaaS.
 2. **Human ownership:** the social media manager handles customer replies. Any public publishing, spending or account change requires explicit business-owner approval and a separately authorised connection.
 3. **Protect the storefront:** tracking is asynchronous and minimal; it does not block checkout or capture form/payment details.
-4. **Keep secrets server-side:** database credentials, Meta tokens, Google credentials and AI Gateway tokens must never be placed in browser code or committed to Git.
+4. **Keep secrets server-side:** database credentials, Meta tokens, Google credentials and provider API tokens must never be placed in browser code or committed to Git.
 5. **Provider-neutral commerce:** store orders are read from the connected Supabase project and synchronised to the Growth database without copying customer contact fields.
 6. **Mobile-first PWA:** the workspace should work well on phones and be installable.
 7. **Auditable operations:** syncs, approvals, failures and important changes should be logged.
