@@ -842,7 +842,7 @@ html[data-theme="dark"] .lead-discovered-date { color:#aebcaf; }
 .campaign-record-details p { margin: 0; color: #68796e; font-size: 11px; line-height: 1.55; }
 .campaign-metrics {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   margin: 13px 0;
 }
