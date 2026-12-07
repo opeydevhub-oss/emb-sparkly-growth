@@ -16,19 +16,53 @@ function isJwt(value) {
 }
 
 export async function getJWTToken() {
-  // Neon Auth's public Better Auth client exposes the JWT endpoint as
-  // auth.token(). Do not call getJWTToken() on createAuthClient(): that helper
-  // belongs to NeonAuth's internal wrapper, not the public client returned here.
-  const result = await auth.token();
-  if (result?.error) {
-    throw new Error(result.error.message || "Neon Auth could not issue an API JWT.");
+  let tokenEndpointError = null;
+
+  // Preferred public Neon/Better Auth client API. This calls the JWT plugin's
+  // /token endpoint and returns { data: { token } }.
+  try {
+    const result = await auth.token();
+    if (result?.error) {
+      tokenEndpointError = result.error;
+    } else {
+      const token = result?.data?.token;
+      if (isJwt(token)) return token;
+      tokenEndpointError = new Error("The /token endpoint returned no JWT in data.token.");
+    }
+  } catch (error) {
+    tokenEndpointError = error;
   }
 
-  const token = result?.data?.token;
-  if (!isJwt(token)) {
-    throw new Error("Neon Auth's token endpoint did not return a valid JWT. Check the signed-in session and JWT plugin.");
+  // Fallback: Neon Auth also sends a JWT in the set-auth-jwt response header
+  // on /get-session. Force a network request so a cached session cannot hide it.
+  let headerToken = null;
+  try {
+    const sessionResult = await auth.getSession({
+      fetchOptions: {
+        headers: { "X-Force-Fetch": "true" },
+        onSuccess: (context) => {
+          headerToken = context?.response?.headers?.get("set-auth-jwt") || null;
+        }
+      }
+    });
+    const sessionToken = headerToken ||
+      sessionResult?.data?.session?.access_token ||
+      sessionResult?.data?.session?.token;
+    if (isJwt(sessionToken)) return sessionToken;
+    if (sessionResult?.error) {
+      throw new Error(sessionResult.error.message || "The forced session refresh failed.");
+    }
+    if (!sessionResult?.data?.session) {
+      throw new Error("Neon Auth returned no session. The browser may not be sending its session cookie.");
+    }
+    throw new Error("Neon Auth returned a session but no JWT in its set-auth-jwt header or session data.");
+  } catch (sessionError) {
+    const tokenErrorMessage = tokenEndpointError?.message || String(tokenEndpointError || "unknown token endpoint error");
+    const sessionErrorMessage = sessionError?.message || String(sessionError);
+    throw new Error(
+      "JWT endpoint: " + tokenErrorMessage + " | Session-header fallback: " + sessionErrorMessage
+    );
   }
-  return token;
 }
 
 // Browser-native fallback for restoring the saved session when the SDK stalls.
