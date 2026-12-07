@@ -969,6 +969,264 @@ async function requireSession() {
   return true;
 }
 
+let campaignRecords = [];
+let campaignBusy = false;
+
+function campaignElement(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+
+function campaignDate(value) {
+  if (!value) return "Not scheduled";
+  const date = new Date(value);
+  return Number.isFinite(date.getTime())
+    ? new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" }).format(date)
+    : "Date not set";
+}
+
+function campaignCurrency(value, currency) {
+  const amount = Number(value || 0);
+  try {
+    return new Intl.NumberFormat(undefined, {
+      style: "currency",
+      currency: String(currency || "USD"),
+      maximumFractionDigits: 2
+    }).format(amount);
+  } catch {
+    return String(currency || "USD") + " " + amount.toFixed(2);
+  }
+}
+
+function renderCampaigns(payload = {}) {
+  campaignRecords = Array.isArray(payload.campaigns) ? payload.campaigns : [];
+  const totals = payload.totals || {};
+  setText("campaignPageCount", campaignRecords.length + " plans");
+  setText("campaignTotal", formatNumber(totals.total || campaignRecords.length));
+  setText("campaignDrafts", formatNumber(totals.drafts || 0));
+  setText("campaignPending", formatNumber(totals.pending_approval || 0));
+  setText("campaignReportingNote", payload.reportingNote || "Campaign activity appears after tagged store visits. Paid order attribution begins when future checkouts retain their campaign tags.");
+
+  const target = document.getElementById("campaignList");
+  if (!target) return;
+  target.replaceChildren();
+  if (!campaignRecords.length) {
+    const empty = campaignElement("div", "detail-empty");
+    empty.append(
+      campaignElement("strong", "", "No campaign plans saved yet"),
+      campaignElement("p", "", "Create a draft above to generate a trackable campaign link. Saving a draft does not publish content or spend money.")
+    );
+    target.append(empty);
+    return;
+  }
+
+  campaignRecords.forEach((campaign) => {
+    const card = campaignElement("article", "campaign-record");
+    const header = campaignElement("div", "campaign-record-header");
+    const titleGroup = campaignElement("div", "");
+    titleGroup.append(
+      campaignElement("h3", "", campaign.name),
+      campaignElement("p", "", [campaign.objective, campaign.metadata?.channel].filter(Boolean).join(" · "))
+    );
+    const status = campaignElement("span", "campaign-status campaign-status-" + String(campaign.status || "draft").replaceAll("_", "-"), String(campaign.status || "draft").replaceAll("_", " "));
+    header.append(titleGroup, status);
+    card.append(header);
+
+    const period = campaignElement("p", "campaign-record-meta",
+      "Created " + campaignDate(campaign.created_at) + " · " +
+      (campaign.starts_at || campaign.ends_at
+        ? campaignDate(campaign.starts_at) + " – " + campaignDate(campaign.ends_at)
+        : "No campaign dates set"));
+    card.append(period);
+
+    const metrics = campaignElement("div", "campaign-metrics");
+    const metricData = [
+      ["Page views", campaign.page_views || 0],
+      ["Product views", campaign.product_views || 0],
+      ["Add to cart", campaign.add_to_cart || 0],
+      ["Checkout starts", campaign.checkout_starts || 0],
+      ["Paid orders", campaign.paid_orders || 0],
+      ["Paid revenue", campaignCurrency(campaign.paid_revenue, campaign.attributed_currency || "USD")]
+    ];
+    metricData.forEach(([label, value]) => {
+      const item = campaignElement("div", "campaign-metric");
+      item.append(campaignElement("strong", "", value), campaignElement("span", "", label));
+      metrics.append(item);
+    });
+    card.append(metrics);
+
+    if (campaign.metadata?.tracking_url) {
+      const tracking = campaignElement("div", "campaign-tracking");
+      tracking.append(
+        campaignElement("span", "", "TRACKING LINK"),
+        campaignElement("a", "", campaign.metadata.tracking_url)
+      );
+      const anchor = tracking.querySelector("a");
+      anchor.href = campaign.metadata.tracking_url;
+      anchor.target = "_blank";
+      anchor.rel = "noopener noreferrer";
+      const copyButton = campaignElement("button", "button button-light", "Copy tracking link");
+      copyButton.type = "button";
+      copyButton.dataset.campaignAction = "copy";
+      copyButton.dataset.campaignId = campaign.id;
+      tracking.append(copyButton);
+      card.append(tracking);
+    }
+
+    const actions = campaignElement("div", "campaign-record-actions");
+    const action = (label, nextStatus, className = "button button-light") => {
+      const button = campaignElement("button", className, label);
+      button.type = "button";
+      button.dataset.campaignAction = "status";
+      button.dataset.campaignId = campaign.id;
+      button.dataset.nextStatus = nextStatus;
+      actions.append(button);
+    };
+    if (campaign.status === "draft") action("Request approval", "pending_approval", "button button-primary");
+    if (campaign.status === "pending_approval") {
+      action("Approve plan", "approved", "button button-primary");
+      action("Reject", "rejected");
+    }
+    if (campaign.status === "approved") {
+      action("Mark scheduled", "scheduled");
+      action("Mark active", "active", "button button-primary");
+    }
+    if (campaign.status === "scheduled") {
+      action("Mark active", "active", "button button-primary");
+      action("Pause", "paused");
+    }
+    if (campaign.status === "active") {
+      action("Pause", "paused");
+      action("Complete", "completed");
+    }
+    if (campaign.status === "paused") {
+      action("Resume", "active", "button button-primary");
+      action("Complete", "completed");
+    }
+    if (actions.childElementCount) card.append(actions);
+    target.append(card);
+  });
+}
+
+async function loadCampaigns() {
+  const target = document.getElementById("campaignList");
+  if (target && !campaignRecords.length) {
+    target.replaceChildren(campaignElement("div", "detail-empty", "Loading campaign plans…"));
+  }
+  try {
+    const payload = await leadApiRequest("/api/campaigns");
+    renderCampaigns(payload);
+  } catch (error) {
+    console.error("Campaign plans could not load:", error);
+    if (target) {
+      target.replaceChildren(campaignElement("div", "detail-empty", error?.message || "Campaign plans could not load."));
+    }
+    showToast(error?.message || "Campaign plans could not load.");
+  }
+}
+
+async function handleCampaignSubmit(event) {
+  event.preventDefault();
+  if (campaignBusy) return;
+  const form = event.currentTarget;
+  const button = form.querySelector('button[type="submit"]');
+  const message = document.getElementById("campaignFormMessage");
+  const values = new FormData(form);
+  campaignBusy = true;
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Saving draft…";
+  }
+  if (message) {
+    message.textContent = "Saving a campaign draft and generating its tracking link…";
+    message.dataset.state = "loading";
+  }
+  try {
+    const response = await leadApiRequest("/api/campaigns", {
+      method: "POST",
+      body: {
+        name: values.get("campaign_name"),
+        channel: values.get("channel"),
+        objective: values.get("objective"),
+        audience: values.get("audience"),
+        offer: values.get("offer"),
+        landing_page_url: values.get("landing_page_url"),
+        budget_amount: values.get("budget_amount") || null,
+        budget_currency: values.get("budget_currency"),
+        starts_at: values.get("starts_at") || null,
+        ends_at: values.get("ends_at") || null
+      }
+    });
+    form.reset();
+    const landing = form.querySelector('[name="landing_page_url"]');
+    if (landing) landing.value = "https://embsparkly.com/";
+    if (message) {
+      message.textContent = "Campaign draft saved. Copy its tracking link into the post or message when you're ready.";
+      message.dataset.state = "success";
+    }
+    showToast("Campaign draft saved. Nothing has been published.");
+    await loadCampaigns();
+  } catch (error) {
+    if (message) {
+      message.textContent = error?.message || "Campaign draft could not be saved.";
+      message.dataset.state = "error";
+    }
+    showToast(error?.message || "Campaign draft could not be saved.");
+  } finally {
+    campaignBusy = false;
+    if (button) {
+      button.disabled = false;
+      button.textContent = "Save campaign draft";
+    }
+  }
+}
+
+async function handleCampaignAction(event) {
+  const button = event.target.closest("[data-campaign-action]");
+  if (!button) return;
+  const campaign = campaignRecords.find((item) => item.id === button.dataset.campaignId);
+  if (!campaign) return;
+
+  if (button.dataset.campaignAction === "copy") {
+    const link = campaign.metadata?.tracking_url;
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link);
+      showToast("Campaign tracking link copied.");
+    } catch {
+      showToast("Copy was blocked by the browser. Open the tracking link and copy it from the address bar.");
+    }
+    return;
+  }
+
+  if (button.dataset.campaignAction === "status") {
+    const nextStatus = button.dataset.nextStatus;
+    if (!nextStatus) return;
+    button.disabled = true;
+    const originalLabel = button.textContent;
+    button.textContent = "Updating…";
+    try {
+      await leadApiRequest("/api/campaigns/" + encodeURIComponent(campaign.id), {
+        method: "PATCH",
+        body: { status: nextStatus }
+      });
+      showToast("Campaign status updated to " + nextStatus.replaceAll("_", " ") + ".");
+      await loadCampaigns();
+    } catch (error) {
+      button.disabled = false;
+      button.textContent = originalLabel;
+      showToast(error?.message || "Campaign status could not be updated.");
+    }
+  }
+}
+
+function bindCampaigns() {
+  document.getElementById("campaignForm")?.addEventListener("submit", handleCampaignSubmit);
+  document.getElementById("campaignList")?.addEventListener("click", handleCampaignAction);
+}
+
 function navigateTo(viewName, updateUrl = true) {
   const view = VIEW_TITLES[viewName] ? viewName : "overview";
   document.querySelectorAll("[data-view]").forEach((section) => {
@@ -991,6 +1249,7 @@ function navigateTo(viewName, updateUrl = true) {
   }
   window.scrollTo({ top: 0, behavior: "auto" });
   if (view === "engagement") loadCustomerEngagement();
+  if (view === "campaigns") loadCampaigns();
 }
 
 async function handleGoogleSearchAction() {
@@ -1730,6 +1989,7 @@ async function initDashboard() {
   bindNavigation();
   bindCustomerEngagement();
   bindLeadDiscovery();
+  bindCampaigns();
   navigateTo(window.location.hash.slice(1) || "overview", false);
 
   menuButton?.addEventListener("click", () => {
