@@ -644,12 +644,12 @@ function renderSocialInsights(rows = [], periodDays = 30) {
     { platform: "facebook", name: "page_views_total", label: "Facebook Page views", mode: "sum" },
     { platform: "facebook", name: "page_media_view", label: "Facebook media views", mode: "sum" },
     { platform: "facebook", name: "page_post_engagements", label: "Facebook post engagements", mode: "sum" },
-    { platform: "facebook", name: "page_follows", label: "Facebook follows", mode: "latest" },
+    { platform: "facebook", name: "page_follows", label: "Facebook daily follows", mode: "latest" },
     { platform: "facebook", name: "page_total_media_view_unique", label: "Facebook unique media viewers", mode: "latest" },
     { platform: "instagram", name: "views", label: "Instagram views", mode: "latest", rangeTotal: true },
     { platform: "instagram", name: "total_interactions", label: "Instagram interactions", mode: "latest", rangeTotal: true },
     { platform: "instagram", name: "reach", label: "Instagram daily reach", mode: "latest" },
-    { platform: "instagram", name: "follower_count", label: "Instagram followers", mode: "latest" },
+    { platform: "instagram", name: "follower_count", label: "Instagram daily follower count", mode: "latest" },
     { platform: "instagram", name: "accounts_engaged", label: "Instagram accounts engaged", mode: "latest", rangeTotal: true }
   ];
 
@@ -720,8 +720,52 @@ function renderSocialInsights(rows = [], periodDays = 30) {
   );
 }
 
+function renderWebsiteActivity(rows = []) {
+  const target = document.getElementById("websiteActivityGrid");
+  if (!target) return;
+  target.replaceChildren();
+
+  const definitions = [
+    ["page_view", "Page views"],
+    ["product_view", "Product views"],
+    ["add_to_cart", "Add to cart"],
+    ["checkout_start", "Checkout starts"],
+    ["whatsapp_click", "WhatsApp contact clicks"]
+  ];
+  const values = new Map((Array.isArray(rows) ? rows : []).map((row) => [row.event_name, row]));
+  let any = false;
+  for (const [eventName, label] of definitions) {
+    const row = values.get(eventName);
+    const card = document.createElement("article");
+    card.className = "metric-card website-event-card";
+    const name = document.createElement("div");
+    name.className = "metric-top";
+    const nameLabel = document.createElement("span");
+    nameLabel.textContent = label;
+    name.append(nameLabel);
+    const value = document.createElement("div");
+    value.className = "metric-value";
+    value.textContent = formatNumber(row?.events || 0);
+    const foot = document.createElement("div");
+    foot.className = "metric-foot";
+    foot.textContent = row?.latest_event
+      ? "Latest · " + new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(row.latest_event))
+      : "No events in selected period";
+    card.append(name, value, foot);
+    target.append(card);
+    if (Number(row?.events || 0) > 0) any = true;
+  }
+  if (!any) {
+    const note = document.createElement("p");
+    note.className = "detail-empty";
+    note.textContent = "No verified storefront events were recorded in this period.";
+    target.append(note);
+  }
+}
+
 function renderOverview(payload) {
   currentOverview = payload;
+  renderWebsiteActivity(payload.websiteActivity || []);
   const metrics = payload.metrics || {};
   const revenue = formatRevenue(metrics.revenueByCurrency);
 
@@ -1452,7 +1496,7 @@ function renderCustomerConversationThread(conversations = []) {
       if (message.model_name) {
         const model = document.createElement("span");
         model.className = "message-model";
-        model.textContent = "AI model · " + message.model_name;
+        model.textContent = message.model_name === "rules-reply-v1" ? "Zero-cost reply template" : "Reply method · " + message.model_name;
         bubble.append(model);
       }
     }
@@ -1479,7 +1523,7 @@ function renderCustomerApprovalQueue(approvals = []) {
     const heading = document.createElement("strong");
     heading.textContent = "No customer replies awaiting review";
     const copy = document.createElement("p");
-    copy.textContent = "AI-generated replies will appear here after an enquiry is recorded.";
+    copy.textContent = "Zero-cost reply suggestions will appear here after you prepare one.";
     empty.append(heading, copy);
     target.append(empty);
     return;
@@ -1535,8 +1579,8 @@ function renderCustomerEngagement(payload) {
   setText("engagementPendingReplyCount", formatNumber(payload.counts?.pending_replies || 0) + " awaiting review");
   const aiStatus = document.getElementById("aiDraftAvailability");
   if (aiStatus) {
-    aiStatus.textContent = payload.aiAvailable ? "AI Gateway connected" : "AI service unavailable";
-    aiStatus.dataset.state = payload.aiAvailable ? "ready" : "unavailable";
+    aiStatus.textContent = payload.replySuggestionsAvailable ? "Zero-cost reply suggestions available" : "Reply suggestions unavailable";
+    aiStatus.dataset.state = payload.replySuggestionsAvailable ? "ready" : "unavailable";
   }
 }
 
@@ -1598,19 +1642,19 @@ async function handleDraftReply() {
   const button = document.getElementById("draftReplyButton");
   if (!selectedConversationId || !button) return;
   button.disabled = true;
-  button.textContent = "Preparing reply…";
+  button.textContent = "Preparing suggestion…";
   try {
     await engagementApi("/api/customer-engagement/drafts", "POST", {
       conversation_id: selectedConversationId
     });
-    showToast("AI reply prepared and added to Approvals. It has not been sent.");
+    showToast("Zero-cost reply suggestion saved for review. It has not been sent.");
     await loadCustomerEngagement();
     await loadOverview(currentPeriod, { keepPrevious: true });
   } catch (error) {
     showToast(error?.message || "An AI reply could not be prepared.");
   } finally {
     button.disabled = !selectedConversationId;
-    button.textContent = "✦ Draft AI reply";
+    button.textContent = "Draft reply suggestion";
   }
 }
 
