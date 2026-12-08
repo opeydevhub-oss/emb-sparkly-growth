@@ -640,17 +640,19 @@ function renderSocialInsights(rows = [], periodDays = 30) {
     return;
   }
 
+  // Instagram follower_count is intentionally omitted: the stored daily series contains
+  // repeated zero snapshots despite Meta describing it as a profile-wide follower total.
+  // Do not present those values as a trustworthy current follower count.
   const metrics = [
     { platform: "facebook", name: "page_views_total", label: "Facebook Page views", mode: "sum" },
     { platform: "facebook", name: "page_media_view", label: "Facebook media views", mode: "sum" },
     { platform: "facebook", name: "page_post_engagements", label: "Facebook post engagements", mode: "sum" },
     { platform: "facebook", name: "page_follows", label: "Facebook daily follows", mode: "latest" },
     { platform: "facebook", name: "page_total_media_view_unique", label: "Facebook unique media viewers", mode: "latest" },
-    { platform: "instagram", name: "views", label: "Instagram views", mode: "latest", rangeTotal: true },
-    { platform: "instagram", name: "total_interactions", label: "Instagram interactions", mode: "latest", rangeTotal: true },
+    { platform: "instagram", name: "views", label: "Instagram views (30-day total)", mode: "latest", rangeTotal: true },
+    { platform: "instagram", name: "total_interactions", label: "Instagram interactions (30-day total)", mode: "latest", rangeTotal: true },
     { platform: "instagram", name: "reach", label: "Instagram daily reach", mode: "latest" },
-    { platform: "instagram", name: "follower_count", label: "Instagram daily follower count", mode: "latest" },
-    { platform: "instagram", name: "accounts_engaged", label: "Instagram accounts engaged", mode: "latest", rangeTotal: true }
+    { platform: "instagram", name: "accounts_engaged", label: "Instagram accounts engaged (30-day)", mode: "latest", rangeTotal: true }
   ];
 
   const byKey = new Map();
@@ -688,10 +690,12 @@ function renderSocialInsights(rows = [], periodDays = 30) {
     number.textContent = formatNumber(value);
     const foot = document.createElement("div");
     foot.className = "metric-foot";
-    foot.textContent = metric.rangeTotal
-      ? "Rolling " + Math.min(periodDays, 30) + "-day total · through " + latest.metric_date
+    const reportedRangeDays = Number(latest.metadata?.range_days) || 30;
+    const isPeriodTotal = metric.rangeTotal || latest.period === "total_over_range";
+    foot.textContent = isPeriodTotal
+      ? "Meta " + reportedRangeDays + "-day period total · as of " + latest.metric_date
       : metric.mode === "sum"
-        ? "Recorded across the last " + periodDays + " days"
+        ? "Sum of daily values · last " + periodDays + " days"
         : "Latest daily value · " + latest.metric_date;
 
     card.append(top, number, foot);
@@ -702,7 +706,7 @@ function renderSocialInsights(rows = [], periodDays = 30) {
   target.className = "metric-grid metric-grid-three";
   if (!shown) {
     target.className = "detail-empty";
-    target.textContent = "Meta returned no displayable daily metric values for this period.";
+    target.textContent = "No supported social metrics are available for this period. Check the latest Meta sync status.";
   }
 
   const latestImport = rows
