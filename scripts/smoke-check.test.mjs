@@ -59,5 +59,5 @@ test("integration credentials stay server-side and static caching excludes authe
   assert.match(backend, /TAVILY_API_KEY/);
   assert.match(backend, /SUPABASE_ORDER_SYNC_SECRET/);
   assert.doesNotMatch(worker, /\/api\//);
-  assert.doesNotMatch(worker, /network-first|Network-first|network first/i);
+  assert.match(worker, /network-first|Network-first|network first/i);
 });
