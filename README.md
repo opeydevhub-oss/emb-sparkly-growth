@@ -16,7 +16,7 @@ A private, mobile-first growth workspace for EMB SPARKLY. The platform is intend
 - [ ] Automatic enquiry ingestion from social messaging channels
 - [x] Public-web prospect discovery API and lead pipeline (requires a Tavily Search API key)
 - [x] Campaign planning, owner approval states and UTM-tagged website-event reporting
-- [ ] Platform publishing, advertising spend and order-level campaign revenue attribution
+- [ ] Platform publishing and advertising-spend reporting (requires separately approved Meta permissions and an owner-approved budget)\n- [x] UTM-linked order and paid-revenue attribution from synced store records when the source order preserves campaign tags
 - [x] Owner-triggered zero-cost, rule-based growth analysis from connected Meta, Search Console, storefront and order aggregates (advisory only)
 - [ ] Broader AI action execution workflows beyond the existing manual campaign and customer-reply approval steps
 - [x] Installable PWA shell with network-first static assets; authenticated API data remains online-only
@@ -76,4 +76,4 @@ The dashboard requires a verified Neon Auth owner session. The API checks the ow
 
 Never commit `.env`, database connection strings, OAuth tokens, API keys, customer information or production exports. Use environment variables and server-side secret storage for all credentials. The Growth database stores only the order/product summary needed for analytics, not customer contact fields.
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the initial system boundaries and delivery sequence.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the system boundaries and [docs/REMAINING_FEATURES.md](docs/REMAINING_FEATURES.md) for implementation status, external prerequisites and acceptance checks. Run `npm test` and `npm run build` before merging changes.
