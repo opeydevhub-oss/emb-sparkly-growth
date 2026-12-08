@@ -647,7 +647,7 @@ function renderSocialInsights(rows = [], periodDays = 30) {
     { platform: "facebook", name: "page_views_total", label: "Facebook Page views", mode: "sum" },
     { platform: "facebook", name: "page_media_view", label: "Facebook media views", mode: "sum" },
     { platform: "facebook", name: "page_post_engagements", label: "Facebook post engagements", mode: "sum" },
-    { platform: "facebook", name: "page_follows", label: "Facebook daily follows", mode: "latest" },
+    { platform: "facebook", name: "page_follows", label: "Facebook Page followers", mode: "latest", lifetime: true },
     { platform: "facebook", name: "page_total_media_view_unique", label: "Facebook unique media viewers", mode: "latest" },
     { platform: "instagram", name: "views", label: "Instagram views (30-day total)", mode: "latest", rangeTotal: true },
     { platform: "instagram", name: "total_interactions", label: "Instagram interactions (30-day total)", mode: "latest", rangeTotal: true },
@@ -692,11 +692,13 @@ function renderSocialInsights(rows = [], periodDays = 30) {
     foot.className = "metric-foot";
     const reportedRangeDays = Number(latest.metadata?.range_days) || 30;
     const isPeriodTotal = metric.rangeTotal || latest.period === "total_over_range";
-    foot.textContent = isPeriodTotal
-      ? "Meta " + reportedRangeDays + "-day period total · as of " + latest.metric_date
-      : metric.mode === "sum"
-        ? "Sum of daily values · last " + periodDays + " days"
-        : "Latest daily value · " + latest.metric_date;
+    foot.textContent = metric.lifetime
+      ? "Latest lifetime total · as of " + latest.metric_date
+      : isPeriodTotal
+        ? "Meta " + reportedRangeDays + "-day period total · as of " + latest.metric_date
+        : metric.mode === "sum"
+          ? "Sum of daily values · last " + periodDays + " days"
+          : "Latest daily value · " + latest.metric_date;
 
     card.append(top, number, foot);
     target.append(card);
