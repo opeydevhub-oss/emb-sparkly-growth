@@ -2369,7 +2369,7 @@ async function handleCampaignList(request) {
       campaigns: result.rows,
       totals: totals.rows[0] || { total: 0, drafts: 0, pending_approval: 0, approved_or_running: 0 },
       reportingWindowDays: 90,
-      reportingNote: "Website activity counts include only events carrying the campaign's UTM tag. Paid orders and revenue are attributed only when a future checkout preserves the same UTM tag and Stripe confirms payment. Historical orders are not retroactively attributed; this is not Meta ad spend or platform attribution."
+      reportingNote: "Website activity counts include only events carrying the campaign's UTM tag. Paid orders and revenue are attributed when the connected Supabase order sync supplies the same UTM campaign tag and reports a confirmed paid status. Historical orders without campaign tags are not retroactively attributed; this is not Meta ad-spend reporting."
     });
   } catch (error) {
     console.error("Campaign list failed", { code: error?.code || "UNKNOWN" });
