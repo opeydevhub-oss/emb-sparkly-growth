@@ -640,6 +640,9 @@ function renderSocialInsights(rows = [], periodDays = 30) {
     return;
   }
 
+  // Instagram follower_count is intentionally omitted: the stored daily series contains
+  // repeated zero snapshots despite Meta describing it as a profile-wide follower total.
+  // Do not present those values as a trustworthy current follower count.
   const metrics = [
     { platform: "facebook", name: "page_views_total", label: "Facebook Page views", mode: "sum" },
     { platform: "facebook", name: "page_media_view", label: "Facebook media views", mode: "sum" },
