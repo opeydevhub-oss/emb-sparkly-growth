@@ -55,7 +55,7 @@ test("campaign tracking ties events and synced paid orders to the campaign UTM t
 });
 
 test("integration credentials stay server-side and static caching excludes authenticated API data", () => {
-  assert.doesNotMatch(app, /(?:import\\.meta\\.env|process\\.env)\\.TAVILY_API_KEY|const\\s+TAVILY_API_KEY/);
+  assert.doesNotMatch(app, /(?:import\.meta\.env|process\.env)\.TAVILY_API_KEY|const\s+TAVILY_API_KEY/);
   assert.match(backend, /TAVILY_API_KEY/);
   assert.match(backend, /SUPABASE_ORDER_SYNC_SECRET/);
   assert.doesNotMatch(worker, /\/api\//);
