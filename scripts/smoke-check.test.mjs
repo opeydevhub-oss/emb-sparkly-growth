@@ -67,6 +67,6 @@ test("review release hides inactive controls and avoids misleading labels", () =
   assert.doesNotMatch(html, /class="profile-menu"/);
   assert.match(html, /Open Growth Signals/);
   assert.doesNotMatch(html, /Open AI insights/);
-  const freshness = html.match(/<select name="freshness">([\\s\\S]*?)<\\/select>/)?.[1] || "";
+  const freshness = html.match(/<select name="freshness">([\s\S]*?)<\/select>/)?.[1] || "";
   assert.equal((freshness.match(/value="pm"/g) || []).length, 1);
 });
