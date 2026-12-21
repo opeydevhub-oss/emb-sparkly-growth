@@ -2090,8 +2090,9 @@ async function handlePublicLeadsList(request, url) {
   try {
     const status = url.searchParams.get("status");
     const validStatus = status && PUBLIC_LEAD_STATUSES.has(status) ? status : null;
+    const archived = url.searchParams.get("archived") === "true";
     const values = [userId];
-    const where = ["owner_id = $1"];
+    const where = ["owner_id = $1", archived ? "archived_at IS NOT NULL" : "archived_at IS NULL"];
     if (validStatus) {
       values.push(validStatus);
       where.push("status = $" + values.length);
@@ -2099,7 +2100,7 @@ async function handlePublicLeadsList(request, url) {
     values.push(Math.min(150, Math.max(1, Number(url.searchParams.get("limit") || 100) || 100)));
     const [leads, totals, platforms, categories] = await Promise.all([
       pool.query(
-        "SELECT id, title, source_url, canonical_url, snippet, source_domain, source_platform, country_code, market, intent_phrase, product_category, intent_score, intent_reasons, status, notes, discovered_at, published_at, last_seen_at " +
+        "SELECT id, title, source_url, canonical_url, snippet, source_domain, source_platform, country_code, market, intent_phrase, product_category, intent_score, intent_reasons, status, notes, archived_at, discovered_at, published_at, last_seen_at " +
         "FROM public_leads WHERE " + where.join(" AND ") + " ORDER BY intent_score DESC, discovered_at DESC LIMIT $" + values.length,
         values
       ),
@@ -2147,13 +2148,14 @@ async function handlePublicLeadUpdate(request) {
   if (status && !PUBLIC_LEAD_STATUSES.has(status)) {
     return json(request, { error: "That lead status is not supported." }, 400);
   }
-  if (!status && notes === null) return json(request, { error: "There is nothing to update." }, 400);
+  if (!status && notes === null && typeof body?.archived !== "boolean") return json(request, { error: "There is nothing to update." }, 400);
 
   try {
     const result = await pool.query(
-      "UPDATE public_leads SET status = COALESCE($1, status), notes = COALESCE($2, notes), updated_at = now() " +
-      "WHERE id = $3 AND owner_id = $4 RETURNING id, status, notes",
-      [status, notes, id, userId]
+      "UPDATE public_leads SET status = COALESCE($1, status), notes = COALESCE($2, notes), " +
+      "archived_at = CASE WHEN $3::boolean IS NULL THEN archived_at WHEN $3::boolean THEN COALESCE(archived_at, now()) ELSE NULL END, " +
+      "updated_at = now() WHERE id = $4 AND owner_id = $5 RETURNING id, status, notes, archived_at",
+      [status, notes, typeof body?.archived === "boolean" ? body.archived : null, id, userId]
     );
     if (!result.rowCount) return json(request, { error: "Lead not found." }, 404);
     return json(request, { ok: true, lead: result.rows[0] });
