@@ -195,3 +195,7 @@ html[data-theme="dark"] .icon-button { background:#1d2b22; border-color:#465447;
 html[data-theme="dark"] .panel { background:#19271f; border-color:#34443a; }
 html[data-theme="dark"] .panel-heading h3,
 html[data-theme="dark"] .section-heading h2 { color:#f1eadb; }
+
+
+/* Lead archive controls */
+.lead-queue-actions{display:flex;align-items:end;gap:12px;flex-wrap:wrap}.lead-archive-button{white-space:nowrap}.lead-card-controls [hidden]{display:none!important}@media(max-width:640px){.lead-queue-actions{width:100%;align-items:stretch}.lead-queue-actions .lead-filter-label{flex:1}.lead-queue-actions button{width:100%}}
