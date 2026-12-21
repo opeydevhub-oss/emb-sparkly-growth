@@ -1923,7 +1923,7 @@ function leadIntentFor(result, category) {
   ];
   // Reject seller advertisements and store-owned promotional pages. Keep
   // "anyone selling..." because that is a buyer asking the public for a seller.
-  const sellerPromotion = /\\b(?:we sell|we are selling|our collection|shop now|order now|dm to order|message us to order|available for sale|new arrivals|price list|catalogue|catalog|buy from us|visit our store|follow our page|wholesale prices|retailers welcome|delivery available|now taking orders|place your order|check out our store)\\b/i;
+  const sellerPromotion = /\b(?:we sell|we are selling|our collection|shop now|order now|dm to order|message us to order|available for sale|new arrivals|price list|catalogue|catalog|buy from us|visit our store|follow our page|wholesale prices|retailers welcome|delivery available|now taking orders|place your order|check out our store)\b/i;
   const irrelevantPhrases = [
     "looking for a job", "looking for work", "seeking employment", "job opening",
     "hiring now", "looking for a reseller", "become a distributor", "model wanted",
