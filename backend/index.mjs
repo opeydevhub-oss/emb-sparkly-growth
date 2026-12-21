@@ -2217,20 +2217,22 @@ async function handlePublicLeadDiscover(request) {
     US: "United States", CA: "Canada", GB: "United Kingdom",
     AU: "Australia", NG: "Nigeria", ALL: "any country"
   };
-  const marketSearchPhrase = marketSearchNames[country] || "any country";
+  // Do not inject the literal phrase "any country" into worldwide searches.
+  const marketSearchPhrase = country === "ALL" ? "" : (marketSearchNames[country] || "");
   const focusedQueries = {
-    clothing: '("looking for clothes" OR "where can I buy clothes" OR "where to buy outfits" OR "anyone selling dresses" OR "recommend a clothing store")',
-    bags: '("looking for a handbag" OR "where can I buy a bag" OR "anyone selling handbags" OR "recommend a bag store")',
-    shoes: '("looking for shoes" OR "where can I buy shoes" OR "anyone selling sneakers" OR "recommend a shoe store")',
-    jewelry: '("looking for jewelry" OR "where can I buy jewellery" OR "anyone selling necklaces" OR "recommend an accessories store")',
-    fabrics: '("looking for fabric" OR "where can I buy Ankara" OR "anyone selling lace fabric" OR "recommend a fabric store")'
+    clothing: '("looking for clothes" OR "looking to buy clothes" OR "where can I buy clothes" OR "where to buy outfits" OR "anyone selling dresses" OR "need a dress for" OR "recommend a clothing store" OR "where do you shop for clothes")',
+    bags: '("looking for a handbag" OR "looking to buy a bag" OR "where can I buy a bag" OR "anyone selling handbags" OR "need a new handbag" OR "recommend a bag store")',
+    shoes: '("looking for shoes" OR "looking to buy shoes" OR "where can I buy shoes" OR "anyone selling sneakers" OR "need new shoes" OR "recommend a shoe store")',
+    jewelry: '("looking for jewelry" OR "looking for jewellery" OR "where can I buy jewellery" OR "anyone selling necklaces" OR "need a necklace" OR "recommend an accessories store")',
+    fabrics: '("looking for fabric" OR "where can I buy Ankara" OR "anyone selling lace fabric" OR "need fabric for" OR "recommend a fabric store")'
   };
   const queries = discoveryCategories.map((searchCategory) => ({
     platform,
     category: searchCategory,
     domains: platform === "all" ? [] : platformDomains[platform],
-    query: focusedQueries[searchCategory] + " " + marketSearchPhrase +
-      " public customer question buying request -wholesale -reseller -supplier -shop-now -advertisement"
+    query: focusedQueries[searchCategory] +
+      (marketSearchPhrase ? " " + marketSearchPhrase : "") +
+      " public post customer asking for recommendations shopping request fashion buyer"
   }));
   const run = await pool.query(
     "INSERT INTO lead_search_runs (owner_id, provider, run_status, filters, query_count, started_at) " +
