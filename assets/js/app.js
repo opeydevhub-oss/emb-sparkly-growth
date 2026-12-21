@@ -245,6 +245,7 @@ const LEAD_STATUS_LABELS = {
 };
 let publicLeadRecords = [];
 let publicLeadStats = {};
+let showingArchivedLeads = false;
 
 async function leadApiRequest(path, options = {}) {
   if (!apiUrl) throw new Error("The live API address is not configured.");
@@ -319,10 +320,8 @@ function renderPublicLeadList() {
   const target = document.getElementById("publicLeadList");
   if (!target) return;
   const filter = document.getElementById("leadStatusFilter")?.value || "all";
-  const records = filter === "all"
-    ? publicLeadRecords
-    : publicLeadRecords.filter((lead) => lead.status === filter);
-  setText("leadListSummary", records.length + " shown · " + publicLeadRecords.length + " saved prospects");
+  const records = filter === "all" ? publicLeadRecords : publicLeadRecords.filter((lead) => lead.status === filter);
+  setText("leadListSummary", records.length + (showingArchivedLeads ? " archived" : " active") + " shown · " + publicLeadRecords.length + " records");
   target.replaceChildren();
 
   if (!records.length) {
@@ -388,6 +387,16 @@ function renderPublicLeadList() {
     save.type = "button";
     save.dataset.leadSave = lead.id;
     controls.append(statusLabel, notesLabel, save);
+    const archive = makeLeadElement("button", "button button-light lead-archive-button", showingArchivedLeads ? "Restore" : "Archive");
+    archive.type = "button";
+    archive.dataset.leadArchive = lead.id;
+    archive.dataset.archiveAction = showingArchivedLeads ? "restore" : "archive";
+    controls.append(archive);
+    if (showingArchivedLeads) {
+      statusLabel.hidden = true;
+      notesLabel.hidden = true;
+      save.hidden = true;
+    }
     card.append(header, snippet, metadata, reason, footer, controls);
     target.append(card);
   });
@@ -395,7 +404,7 @@ function renderPublicLeadList() {
 
 async function loadPublicLeads() {
   try {
-    const payload = await leadApiRequest("/api/leads?limit=150");
+    const payload = await leadApiRequest("/api/leads?limit=150" + (showingArchivedLeads ? "&archived=true" : ""));
     publicLeadRecords = Array.isArray(payload.leads) ? payload.leads : [];
     publicLeadStats = payload.stats || {};
     renderLeadStats(publicLeadStats);
@@ -465,6 +474,13 @@ async function updatePublicLead(id, body) {
 function bindLeadDiscovery() {
   document.getElementById("leadDiscoveryForm")?.addEventListener("submit", handleLeadDiscoverySubmit);
   document.getElementById("leadStatusFilter")?.addEventListener("change", renderPublicLeadList);
+  document.getElementById("toggleArchivedLeads")?.addEventListener("click", async (event) => {
+    showingArchivedLeads = !showingArchivedLeads;
+    event.currentTarget.textContent = showingArchivedLeads ? "← Back to active leads" : "View archived";
+    const statusFilter = document.getElementById("leadStatusFilter");
+    if (statusFilter) statusFilter.disabled = showingArchivedLeads;
+    await loadPublicLeads();
+  });
   const list = document.getElementById("publicLeadList");
   list?.addEventListener("change", async (event) => {
     const select = event.target.closest("[data-lead-status]");
@@ -480,6 +496,18 @@ function bindLeadDiscovery() {
     }
   });
   list?.addEventListener("click", async (event) => {
+    const archiveButton = event.target.closest("[data-lead-archive]");
+    if (archiveButton) {
+      archiveButton.disabled = true;
+      try {
+        await updatePublicLead(archiveButton.dataset.leadArchive, { archived: archiveButton.dataset.archiveAction === "archive" });
+        showToast(archiveButton.dataset.archiveAction === "archive" ? "Opportunity archived. You can restore it anytime." : "Opportunity restored to active leads.");
+      } catch (error) {
+        showToast(error.message || "Opportunity could not be updated.");
+        archiveButton.disabled = false;
+      }
+      return;
+    }
     const button = event.target.closest("[data-lead-save]");
     if (!button) return;
     const card = button.closest(".lead-card");
