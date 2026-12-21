@@ -187,6 +187,7 @@
           <article class="panel page-panel leads-panel">
             <div class="panel-heading">
               <div><h3>Prospect queue</h3><p id="leadListSummary">Publicly indexed discussions will appear here after a search.</p></div>
+              <div class="lead-queue-actions">
               <label class="lead-filter-label">Filter status
                 <select id="leadStatusFilter">
                   <option value="all">All prospects</option>
@@ -199,6 +200,8 @@
                   <option value="dismissed">Dismissed</option>
                 </select>
               </label>
+              <button class="button button-light" type="button" id="toggleArchivedLeads">View archived</button>
+              </div>
             </div>
             <div class="lead-list" id="publicLeadList">
               <div class="detail-empty"><strong>No prospects loaded</strong><p>Connect the public search provider, then run a discovery search.</p></div>
