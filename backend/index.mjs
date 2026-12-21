@@ -1921,12 +1921,15 @@ function leadIntentFor(result, category) {
     "distributor", "liquidation", "bale", "pallet", "for resale",
     "wholesale clothing", "bulk clothing"
   ];
+  // Reject seller advertisements and store-owned promotional pages. Keep
+  // "anyone selling..." because that is a buyer asking the public for a seller.
+  const sellerPromotion = /\\b(?:we sell|we are selling|our collection|shop now|order now|dm to order|message us to order|available for sale|new arrivals|price list|catalogue|catalog|buy from us|visit our store|follow our page|wholesale prices|retailers welcome|delivery available|now taking orders|place your order|check out our store)\\b/i;
   const irrelevantPhrases = [
     "looking for a job", "looking for work", "seeking employment", "job opening",
     "hiring now", "looking for a reseller", "become a distributor", "model wanted",
     "giveaway", "free sample", "sell your products", "marketing services"
   ];
-  if (editorialTitle || editorialUrl ||
+  if (editorialTitle || editorialUrl || sellerPromotion.test(text) ||
       businessToBusiness.some((phrase) => containsTerm(lower, phrase)) ||
       irrelevantPhrases.some((phrase) => containsTerm(lower, phrase))) return null;
 
@@ -1952,6 +1955,8 @@ function leadIntentFor(result, category) {
     /^\s*(?:looking for|anyone know|does anyone know|where can i buy|need help finding)\b/i.test(title);
   const recommendationSignal = /\b(?:recommend|recommendation|recommendations|suggestions|which store|what store|what brand|where do you shop|any good stores|good place to buy|does anyone know a good)\b/i.test(text);
   const unmetNeedSignal = /\b(?:can't find|cannot find|hard to find|struggling to find|wish there was|wish i could find|need help finding|need a place to|trying to find|searching for|in search of)\b/i.test(text);
+  // Only retain pages that contain an explicit first-person shopping request,
+  // a request for a seller/store recommendation, or a clear unmet product need.
   if (!matched.length && !directRequest && !recommendationSignal && !unmetNeedSignal) return null;
 
   const phrase = matched[0] || (directRequest ? "direct shopping request" : recommendationSignal ? "store recommendation" : "product need");
@@ -2208,18 +2213,24 @@ async function handlePublicLeadDiscover(request) {
   const discoveryCategories = category === "all"
     ? Object.keys(categoryTerms)
     : [category];
+  const marketSearchNames = {
+    US: "United States", CA: "Canada", GB: "United Kingdom",
+    AU: "Australia", NG: "Nigeria", ALL: "any country"
+  };
+  const marketSearchPhrase = marketSearchNames[country] || "any country";
   const focusedQueries = {
-    clothing: "where to buy clothes, looking for outfits, clothing store recommendations",
-    bags: "where to buy a handbag, looking for bags, handbag recommendations",
-    shoes: "where to buy shoes, looking for sneakers, footwear recommendations",
-    jewelry: "where to buy jewelry, looking for chains, necklace recommendations",
-    fabrics: "where to buy fabric, looking for Ankara lace, clothing material recommendations"
+    clothing: '("looking for clothes" OR "where can I buy clothes" OR "where to buy outfits" OR "anyone selling dresses" OR "recommend a clothing store")',
+    bags: '("looking for a handbag" OR "where can I buy a bag" OR "anyone selling handbags" OR "recommend a bag store")',
+    shoes: '("looking for shoes" OR "where can I buy shoes" OR "anyone selling sneakers" OR "recommend a shoe store")',
+    jewelry: '("looking for jewelry" OR "where can I buy jewellery" OR "anyone selling necklaces" OR "recommend an accessories store")',
+    fabrics: '("looking for fabric" OR "where can I buy Ankara" OR "anyone selling lace fabric" OR "recommend a fabric store")'
   };
   const queries = discoveryCategories.map((searchCategory) => ({
     platform,
     category: searchCategory,
     domains: platform === "all" ? [] : platformDomains[platform],
-    query: focusedQueries[searchCategory]
+    query: focusedQueries[searchCategory] + " " + marketSearchPhrase +
+      " public customer question buying request -wholesale -reseller -supplier -shop-now -advertisement"
   }));
   const run = await pool.query(
     "INSERT INTO lead_search_runs (owner_id, provider, run_status, filters, query_count, started_at) " +
