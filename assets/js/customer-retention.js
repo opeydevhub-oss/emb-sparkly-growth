@@ -51,7 +51,95 @@ if (form) {
     return empty;
   }
 
+  function renderAnalytics() {
+    const svg = document.getElementById("retentionActivityChart");
+    const purposeRoot = document.getElementById("retentionPurposeChart");
+    if (!svg || !purposeRoot) return;
+    const NS = "http://www.w3.org/2000/svg";
+    const make = (tag, attrs = {}, parent = svg) => {
+      const node = document.createElementNS(NS, tag);
+      Object.entries(attrs).forEach(([key, value]) => node.setAttribute(key, String(value)));
+      parent.append(node);
+      return node;
+    };
+    const now = new Date();
+    const days = Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(now);
+      date.setHours(0, 0, 0, 0);
+      date.setDate(date.getDate() - (6 - index));
+      return date;
+    });
+    const counts = days.map((day) => drafts.filter((draft) => {
+      if (!draft.created_at) return false;
+      const created = new Date(draft.created_at);
+      return !Number.isNaN(created.getTime()) && created >= day && created < new Date(day.getTime() + 86400000);
+    }).length);
+    const total = counts.reduce((sum, value) => sum + value, 0);
+    const max = Math.max(1, ...counts);
+    svg.replaceChildren();
+    [0, 1, 2, 3].forEach((step) => {
+      const y = 20 + step * 48;
+      make("line", { x1: 42, y1: y, x2: 620, y2: y, stroke: "currentColor", "stroke-opacity": ".12", "stroke-dasharray": "3 5" });
+      const label = make("text", { x: 30, y: y + 4, "text-anchor": "end", fill: "currentColor", "font-size": "10" });
+      label.textContent = String(Math.ceil(max * (3 - step) / 3));
+    });
+    const points = counts.map((value, index) => ({
+      x: 54 + index * 92,
+      y: 164 - (value / max) * 128
+    }));
+    make("path", { d: "M " + points.map((point) => point.x + " " + point.y).join(" L "), fill: "none", stroke: "#315d47", "stroke-width": "3", "stroke-linecap": "round", "stroke-linejoin": "round" });
+    points.forEach((point, index) => {
+      make("circle", { cx: point.x, cy: point.y, r: "5", fill: "#b99555", stroke: "#fffdf8", "stroke-width": "2" });
+      const label = make("text", { x: point.x, y: 198, "text-anchor": "middle", fill: "currentColor", "font-size": "10" });
+      label.textContent = days[index].toLocaleDateString(undefined, { weekday: "short" });
+      const value = make("text", { x: point.x, y: point.y - 12, "text-anchor": "middle", fill: "currentColor", "font-size": "10", "font-weight": "700" });
+      value.textContent = String(counts[index]);
+    });
+    const activityTotal = document.getElementById("retentionActivityTotal");
+    if (activityTotal) activityTotal.textContent = total + (total === 1 ? " draft" : " drafts");
+    const purposeNames = { seasonal: "Seasonal", comeback: "Win-back", new_arrivals: "New arrivals", birthday: "Birthday", custom: "Custom" };
+    const purposeCounts = {};
+    drafts.forEach((draft) => {
+      const purpose = draft.proposed_payload?.purpose || "custom";
+      purposeCounts[purpose] = (purposeCounts[purpose] || 0) + 1;
+    });
+    const purposes = Object.entries(purposeCounts).sort((a, b) => b[1] - a[1]);
+    purposeRoot.replaceChildren();
+    if (!purposes.length) {
+      const empty = document.createElement("div");
+      empty.className = "retention-chart-empty";
+      empty.textContent = "Your campaign purpose breakdown will appear after you save your first draft.";
+      purposeRoot.append(empty);
+    } else {
+      purposes.forEach(([purpose, value], index) => {
+        const row = document.createElement("div");
+        row.className = "retention-purpose-row";
+        const label = document.createElement("div");
+        label.className = "retention-purpose-label";
+        const name = document.createElement("span");
+        name.textContent = purposeNames[purpose] || purpose.replaceAll("_", " ");
+        const amount = document.createElement("strong");
+        amount.textContent = String(value);
+        label.append(name, amount);
+        const track = document.createElement("div");
+        track.className = "retention-purpose-track";
+        const fill = document.createElement("span");
+        fill.style.width = (value / drafts.length * 100) + "%";
+        fill.style.setProperty("--purpose-index", String(index));
+        track.append(fill);
+        row.append(label, track);
+        purposeRoot.append(row);
+      });
+    }
+    const statuses = ["pending", "approved", "rejected"];
+    statuses.forEach((status) => {
+      const target = document.getElementById("retentionChart" + status.charAt(0).toUpperCase() + status.slice(1));
+      if (target) target.textContent = String(drafts.filter((draft) => (draft.status || "pending") === status).length);
+    });
+  }
+
   function render() {
+    renderAnalytics();
     queue.replaceChildren();
     if (!drafts.length) queue.append(makeEmpty());
     drafts.forEach((draft) => {
