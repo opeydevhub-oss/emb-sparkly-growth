@@ -1,0 +1,43 @@
+name: Build isolated customer retention preview
+
+on:
+  push:
+    branches:
+      - feature/customer-retention-dashboard
+    paths:
+      - "**"
+      - ".github/workflows/build-customer-retention-preview.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/customer-retention-dashboard
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Run tests
+        run: npm test --if-present
+      - name: Build against isolated Neon branch
+        run: npm run build
+        env:
+          VITE_NEON_AUTH_URL: https://ep-long-night-bhotfeq9.neonauth.c-10.eu-central-1.aws.neon.tech/neondb/auth
+          VITE_GROWTH_API_URL: https://br-steep-fire-bhlzfgez-growthapi.compute.c-10.eu-central-1.aws.neon.tech
+      - name: Upload isolated preview artifact (not production Pages)
+        uses: actions/upload-artifact@v4
+        with:
+          name: emb-sparkly-retention-preview
+          path: dist/
+          retention-days: 7
+          if-no-files-found: error
