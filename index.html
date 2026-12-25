@@ -541,6 +541,32 @@
       });
     })();
   </script>
+  <script>
+    (function installDashboardBootDiagnostics() {
+      function report(message) {
+        var status = document.getElementById("environmentStatus");
+        var notice = document.getElementById("dataNotice");
+        var label = document.getElementById("dataStatusLabel");
+        var bar = document.getElementById("dataNoticeBar");
+        if (status) { status.textContent = "SCRIPT ERROR"; status.classList.add("is-error"); }
+        if (notice) notice.textContent = "Dashboard startup error: " + String(message || "A JavaScript module failed to load.").slice(0, 260);
+        if (label) label.textContent = "SCRIPT ERROR";
+        if (bar) bar.dataset.state = "error";
+      }
+      window.addEventListener("error", function (event) {
+        var target = event.target;
+        if (target && target.tagName === "SCRIPT") {
+          report("Could not load " + (target.src || "a dashboard script") + ". Check the deployed asset path.");
+          return;
+        }
+        if (event.message) report(event.message + (event.filename ? " (" + event.filename.split("/").pop() + ":" + event.lineno + ")" : ""));
+      }, true);
+      window.addEventListener("unhandledrejection", function (event) {
+        var reason = event.reason;
+        report(reason && reason.message ? reason.message : String(reason || "An unhandled JavaScript startup rejection occurred."));
+      });
+    })();
+  </script>
   <script type="module" src="./assets/js/app.js"></script>
   <script type="module" src="./assets/js/customer-retention.js"></script>
 </body>
