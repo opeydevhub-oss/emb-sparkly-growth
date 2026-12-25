@@ -15,6 +15,7 @@ const VIEW_TITLES = {
   opportunities: "Lead discovery",
   engagement: "Customer inbox",
   campaigns: "Campaigns",
+  retention: "Customer retention",
   website: "Website intelligence",
   search: "Search intelligence",
   insights: "Growth signals",
