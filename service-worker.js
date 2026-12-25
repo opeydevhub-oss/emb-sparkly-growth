@@ -1,6 +1,10 @@
 "use strict";
 
-const CACHE_NAME = "emb-growth-shell-v20";
+// Vite bundles application modules into hashed assets under /assets. Do not
+// precache the old source paths (assets/js/app.js, auth.js, login.js): those
+// files are not present in the production dist folder and would make
+// cache.addAll() reject the entire install, leaving an older worker active.
+const CACHE_NAME = "emb-growth-shell-v21";
 const BASE_PATH = new URL(".", self.registration.scope).pathname;
 const APP_SHELL = [
   BASE_PATH,
@@ -8,9 +12,6 @@ const APP_SHELL = [
   `${BASE_PATH}login.html`,
   `${BASE_PATH}assets/icon.svg`,
   `${BASE_PATH}assets/css/app.css`,
-  `${BASE_PATH}assets/js/app.js`,
-  `${BASE_PATH}assets/js/auth.js`,
-  `${BASE_PATH}assets/js/login.js`,
   `${BASE_PATH}manifest.webmanifest`
 ];
 
@@ -52,8 +53,8 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // JavaScript and CSS must check the network first. Otherwise an updated
-  // HTML shell can load an old cached module with new controls but no handlers.
+  // JavaScript and CSS must check the network first. Vite's hashed modules are
+  // intentionally not precached; cache successful network responses only.
   if (request.destination === "script" || request.destination === "style") {
     event.respondWith(
       fetch(request, { cache: "no-store" })
