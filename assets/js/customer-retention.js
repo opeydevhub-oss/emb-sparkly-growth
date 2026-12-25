@@ -178,7 +178,7 @@ if (form) {
       await api("/api/customer-retention/drafts", { method: "POST", body: draft });
       form.reset();
       setCount();
-      formNote.textContent = "Campaign saved. It is now waiting for your review; no SMS was sent.";
+      formNote.textContent = "Draft saved to Neon for your review. No SMS was sent.";
       await loadDrafts();
     } catch (error) {
       formNote.textContent = error.message;
