@@ -387,6 +387,22 @@
     <article class="retention-stat"><div class="retention-stat-label">Campaign ROI <span>◎</span></div><strong id="retentionRoi">—</strong><small>Calculated when spend and sales are available</small></article>
     <article class="retention-stat"><div class="retention-stat-label">Orders from SMS <span>▣</span></div><strong id="retentionOrders">—</strong><small>Verified campaign attribution only</small></article>
   </section>
+  <section class="retention-analytics-grid" aria-label="Customer retention analytics">
+    <article class="retention-panel retention-chart-panel">
+      <div class="retention-panel-head"><div><span class="retention-kicker">CAMPAIGN ACTIVITY</span><h2>Draft activity</h2><p>Campaign drafts created over the last 7 days. This is not SMS delivery or sales data.</p></div><span class="retention-count-pill">7 days</span></div>
+      <div class="retention-chart-wrap"><svg id="retentionActivityChart" viewBox="0 0 640 230" role="img" aria-label="Campaign draft activity over the last seven days"></svg></div>
+      <div class="retention-chart-foot"><span><i class="retention-legend-dot"></i> Campaign drafts</span><strong id="retentionActivityTotal">0 drafts</strong></div>
+    </article>
+    <article class="retention-panel retention-chart-panel">
+      <div class="retention-panel-head"><div><span class="retention-kicker">CAMPAIGN MIX</span><h2>Purpose breakdown</h2><p>How your saved drafts are distributed by message purpose.</p></div><span class="retention-count-pill">All drafts</span></div>
+      <div id="retentionPurposeChart" class="retention-purpose-chart" role="img" aria-label="Campaign draft breakdown by purpose"></div>
+      <div class="retention-status-summary" aria-label="Campaign approval status">
+        <div><span class="retention-status-dot pending"></span><span>Awaiting approval</span><strong id="retentionChartPending">0</strong></div>
+        <div><span class="retention-status-dot approved"></span><span>Approved</span><strong id="retentionChartApproved">0</strong></div>
+        <div><span class="retention-status-dot rejected"></span><span>Rejected</span><strong id="retentionChartRejected">0</strong></div>
+      </div>
+    </article>
+  </section>
   <div class="retention-main-grid">
     <section class="retention-panel retention-flows-panel" id="retentionFlows">
       <div class="retention-panel-head"><div><span class="retention-kicker">AUTOMATION</span><h2>Top flows</h2><p>Build customer moments that bring shoppers back.</p></div><span class="retention-count-pill">4 flows</span></div>
