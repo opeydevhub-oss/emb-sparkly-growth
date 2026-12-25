@@ -904,3 +904,21 @@ html[data-theme="dark"] .campaign-guidance-panel .campaign-safety-note { backgro
   .campaign-guidance-panel,
   .campaign-list-panel { padding: 16px; }
 }
+
+
+/* Overview analytics charts */
+.overview-chart-toolbar{display:flex;justify-content:flex-end;align-items:center;gap:9px;margin:0 0 8px;color:var(--muted);font-size:10px}
+.overview-chart-toolbar select{border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--text);padding:7px 10px;font:600 10px "Jost",sans-serif}
+.overview-chart-canvas{position:relative;min-height:220px;color:var(--muted)}
+.overview-chart-canvas svg{display:block;width:100%;height:auto;min-height:205px;overflow:visible}
+.overview-chart-empty{position:absolute;inset:20px 12px;display:grid;place-items:center;text-align:center;color:var(--muted);font-size:11px;pointer-events:none}
+.overview-chart-empty[hidden]{display:none}
+.overview-funnel-panel{margin-top:16px}
+.overview-funnel-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 28px}
+.overview-funnel-row{display:grid;gap:7px}
+.overview-funnel-head{display:flex;justify-content:space-between;gap:12px;color:var(--muted);font-size:11px}
+.overview-funnel-head strong{color:var(--text)}
+.overview-funnel-track{height:9px;border-radius:20px;background:var(--surface-muted);overflow:hidden}
+.overview-funnel-track span{display:block;height:100%;border-radius:20px;background:linear-gradient(90deg,#315d47,#b99555)}
+html[data-theme="dark"] .overview-chart-toolbar select{background:#172820;border-color:#30483a;color:#eee6d6}
+@media(max-width:680px){.overview-funnel-grid{grid-template-columns:1fr}.overview-chart-toolbar{justify-content:flex-start;flex-wrap:wrap}}

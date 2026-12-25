@@ -28,17 +28,29 @@
       </a>
 
       <div class="workspace-label">WORKSPACE</div>
-      <nav class="main-nav">
-        <a class="nav-link active" href="#overview" data-view-link="overview"><span class="nav-icon">⌂</span> Overview</a>
-        <a class="nav-link" href="#opportunities" data-view-link="opportunities"><span class="nav-icon">◎</span> Lead discovery <span class="nav-count" id="opportunityCount">0</span></a>
-        <a class="nav-link" href="#engagement" data-view-link="engagement"><span class="nav-icon">✉</span> Customer inbox <span class="nav-count" id="engagementCount">0</span></a>
-        <a class="nav-link" href="#campaigns" data-view-link="campaigns"><span class="nav-icon">◫</span> Campaigns</a>
-        <a class="nav-link" href="#retention" data-view-link="retention"><span class="nav-icon">✉</span> Customer retention <span class="nav-count" id="retentionPendingCount">0</span></a>
-        <a class="nav-link" href="#website" data-view-link="website"><span class="nav-icon">◎</span> Website intelligence</a>
-        <a class="nav-link" href="#search" data-view-link="search"><span class="nav-icon">⌕</span> Search intelligence</a>
-        <a class="nav-link" href="#insights" data-view-link="insights"><span class="nav-icon">✧</span> Growth signals</a>
-        
-        <a class="nav-link" href="#connections" data-view-link="connections"><span class="nav-icon">↗</span> Connections</a>
+      <nav class="main-nav" aria-label="Workspace navigation">
+        <a class="nav-link active" href="#overview" data-view-link="overview" data-nav-key="overview" data-nav-title="Overview" data-primary-nav="true"><span class="nav-icon">⌂</span> Overview</a>
+        <a class="nav-link" href="#engagement" data-view-link="engagement" data-nav-key="customers" data-nav-title="Customers"><span class="nav-icon">♙</span> Customers</a>
+        <a class="nav-link" href="#opportunities" data-view-link="opportunities" data-nav-key="leads" data-nav-title="Lead discovery" data-primary-nav="true"><span class="nav-icon">◎</span> Lead discovery <span class="nav-count" id="opportunityCount">0</span></a>
+        <a class="nav-link" href="#engagement" data-view-link="engagement" data-nav-key="inbox" data-nav-title="Inbox" data-primary-nav="true"><span class="nav-icon">✉</span> Inbox <span class="nav-count" id="engagementCount">0</span></a>
+        <a class="nav-link" href="#campaigns" data-view-link="campaigns" data-nav-key="campaigns" data-nav-title="Campaigns" data-primary-nav="true"><span class="nav-icon">◫</span> Campaigns</a>
+        <a class="nav-link" href="#retention" data-view-link="retention" data-nav-key="automations" data-nav-title="Automations"><span class="nav-icon">⟳</span> Automations</a>
+        <a class="nav-link" href="#insights" data-view-link="insights" data-nav-key="analytics" data-nav-title="Analytics"><span class="nav-icon">▥</span> Analytics</a>
+
+        <div class="nav-group-label">AUDIENCE</div>
+        <a class="nav-link" href="#retention" data-view-link="retention" data-nav-key="subscribers" data-nav-title="Subscribers"><span class="nav-icon">♧</span> Subscribers</a>
+        <a class="nav-link" href="#opportunities" data-view-link="opportunities" data-nav-key="segments" data-nav-title="Segments"><span class="nav-icon">◇</span> Segments</a>
+        <a class="nav-link" href="#engagement" data-view-link="engagement" data-nav-key="activity" data-nav-title="Customer activity"><span class="nav-icon">◷</span> Customer activity</a>
+
+        <div class="nav-group-label">INTELLIGENCE</div>
+        <a class="nav-link" href="#retention" data-view-link="retention" data-nav-key="retention" data-nav-title="Customer retention" data-primary-nav="true"><span class="nav-icon">✉</span> Customer retention <span class="nav-count" id="retentionPendingCount">0</span></a>
+        <a class="nav-link" href="#website" data-view-link="website" data-nav-key="website" data-nav-title="Website intelligence" data-primary-nav="true"><span class="nav-icon">◎</span> Website intelligence</a>
+        <a class="nav-link" href="#search" data-view-link="search" data-nav-key="search" data-nav-title="Search intelligence" data-primary-nav="true"><span class="nav-icon">⌕</span> Search intelligence</a>
+        <a class="nav-link" href="#insights" data-view-link="insights" data-nav-key="signals" data-nav-title="Growth signals" data-primary-nav="true"><span class="nav-icon">✧</span> Growth signals</a>
+
+        <div class="nav-group-label">CONFIGURATION</div>
+        <a class="nav-link" href="#connections" data-view-link="connections" data-nav-key="integrations" data-nav-title="Integrations" data-primary-nav="true"><span class="nav-icon">↗</span> Integrations</a>
+        <a class="nav-link" href="#connections" data-view-link="connections" data-nav-key="settings" data-nav-title="Settings"><span class="nav-icon">⚙</span> Settings</a>
       </nav>
 
       <div class="sidebar-bottom">
@@ -107,8 +119,9 @@
           <section class="content-grid">
             <article class="panel performance-panel">
               <div class="panel-heading"><div><h3>Performance overview</h3><p id="performanceSummary">Your live performance summary will appear here.</p></div><span class="panel-kicker">PERFORMANCE</span></div>
-              <div class="chart-empty" id="performanceEmpty"><div class="chart-icon">⌁</div><strong>Performance timeline</strong><p>Trend charts will appear when a connected source provides daily performance records.</p></div>
-              <div class="chart-legend"><span><i class="legend-dot visits"></i> Visits</span><span><i class="legend-dot orders"></i> Paid orders</span><span class="chart-period">Last 30 days</span></div>
+              <div class="overview-chart-toolbar"><label for="overviewTrendMetric">Trend metric</label><select id="overviewTrendMetric"><option value="facebook:page_views_total">Facebook page views</option><option value="facebook:page_post_engagements">Facebook post engagements</option><option value="instagram:reach">Instagram reach</option></select></div>
+              <div class="overview-chart-canvas" id="performanceEmpty"><svg id="overviewTrendChart" viewBox="0 0 700 230" role="img" aria-label="Daily social performance trend"></svg><div class="overview-chart-empty" id="overviewTrendEmpty">Connect Meta and sync insights to see verified daily trends.</div></div>
+              <div class="chart-legend"><span><i class="legend-dot visits"></i> Daily metric</span><span class="chart-period">Last 30 days</span><span id="overviewTrendSummary">Awaiting synced data</span></div>
             </article>
             <article class="panel insight-panel">
               <div class="panel-heading"><div><div class="eyebrow">INTELLIGENCE</div><h3>Latest growth signals</h3><p>Insights generated from available business data.</p></div><span class="sparkle-mark">✧</span></div>
@@ -131,6 +144,10 @@
               <div class="connection-summary" id="overviewConnectionSummary">Checking connection status…</div>
               <button class="button button-primary view-action" type="button" data-view-link="connections">Manage connections</button>
             </article>
+          </section>
+          <section class="panel overview-funnel-panel">
+            <div class="panel-heading"><div><h3>Storefront conversion journey</h3><p>Verified events recorded during the selected reporting period.</p></div><span class="panel-kicker">WEBSITE ACTIVITY</span></div>
+            <div id="overviewWebsiteFunnel" class="overview-funnel-grid"><p class="detail-empty">Waiting for storefront event data.</p></div>
           </section>
           <section class="panel dashboard-quick-actions">
             <div class="panel-heading"><div><h3>Quick actions</h3><p>Move from insight to action without leaving your workspace.</p></div></div>
@@ -374,6 +391,22 @@
     <article class="retention-stat"><div class="retention-stat-label">SMS spend <span>◈</span></div><strong id="retentionSpend">—</strong><small>Provider billing not connected</small></article>
     <article class="retention-stat"><div class="retention-stat-label">Campaign ROI <span>◎</span></div><strong id="retentionRoi">—</strong><small>Calculated when spend and sales are available</small></article>
     <article class="retention-stat"><div class="retention-stat-label">Orders from SMS <span>▣</span></div><strong id="retentionOrders">—</strong><small>Verified campaign attribution only</small></article>
+  </section>
+  <section class="retention-analytics-grid" aria-label="Customer retention analytics">
+    <article class="retention-panel retention-chart-panel">
+      <div class="retention-panel-head"><div><span class="retention-kicker">CAMPAIGN ACTIVITY</span><h2>Draft activity</h2><p>Campaign drafts created over the last 7 days. This is not SMS delivery or sales data.</p></div><span class="retention-count-pill">7 days</span></div>
+      <div class="retention-chart-wrap"><svg id="retentionActivityChart" viewBox="0 0 640 230" role="img" aria-label="Campaign draft activity over the last seven days"></svg></div>
+      <div class="retention-chart-foot"><span><i class="retention-legend-dot"></i> Campaign drafts</span><strong id="retentionActivityTotal">0 drafts</strong></div>
+    </article>
+    <article class="retention-panel retention-chart-panel">
+      <div class="retention-panel-head"><div><span class="retention-kicker">CAMPAIGN MIX</span><h2>Purpose breakdown</h2><p>How your saved drafts are distributed by message purpose.</p></div><span class="retention-count-pill">All drafts</span></div>
+      <div id="retentionPurposeChart" class="retention-purpose-chart" role="img" aria-label="Campaign draft breakdown by purpose"></div>
+      <div class="retention-status-summary" aria-label="Campaign approval status">
+        <div><span class="retention-status-dot pending"></span><span>Awaiting approval</span><strong id="retentionChartPending">0</strong></div>
+        <div><span class="retention-status-dot approved"></span><span>Approved</span><strong id="retentionChartApproved">0</strong></div>
+        <div><span class="retention-status-dot rejected"></span><span>Rejected</span><strong id="retentionChartRejected">0</strong></div>
+      </div>
+    </article>
   </section>
   <div class="retention-main-grid">
     <section class="retention-panel retention-flows-panel" id="retentionFlows">
