@@ -361,6 +361,9 @@
         </section>
 
         <section class="workspace-view retention-dashboard" id="retention" data-view="retention" hidden aria-labelledby="retentionTitle">
+  <nav class="retention-section-nav" aria-label="Customer retention sections">
+    <a class="is-current" href="#retention">Overview</a><a href="#retentionCampaigns">Campaigns</a><a href="#retentionFlows">Automations</a><a href="#retentionSubscribersPanel">Subscribers</a><a href="#retentionComposer">Message studio</a><a href="#retentionIntegrations">Integrations</a>
+  </nav>
   <div class="retention-hero">
     <div><div class="eyebrow">EMB SPARKLY · CUSTOMER RELATIONSHIPS</div><h1 id="retentionTitle">Good afternoon, EMB Sparkly<span class="period">.</span></h1><p>Turn one-time shoppers into customers who keep coming back.</p></div>
     <div class="retention-hero-actions"><button class="button button-light" type="button" id="retentionRefreshButton">↻ Refresh</button><button class="button button-primary" type="button" id="retentionComposeButton">＋ Create SMS campaign</button></div>
@@ -373,7 +376,7 @@
     <article class="retention-stat"><div class="retention-stat-label">Orders from SMS <span>▣</span></div><strong id="retentionOrders">—</strong><small>Verified campaign attribution only</small></article>
   </section>
   <div class="retention-main-grid">
-    <section class="retention-panel retention-flows-panel">
+    <section class="retention-panel retention-flows-panel" id="retentionFlows">
       <div class="retention-panel-head"><div><span class="retention-kicker">AUTOMATION</span><h2>Top flows</h2><p>Build customer moments that bring shoppers back.</p></div><span class="retention-count-pill">4 flows</span></div>
       <div class="retention-flow-grid">
         <article class="retention-flow-card"><span class="retention-flow-icon">✦</span><div><strong>Welcome series</strong><small>Thank new subscribers for joining.</small></div><span class="retention-flow-tag">Planned</span></article>
@@ -383,13 +386,13 @@
       </div>
       <div class="retention-panel-foot"><span>Flows remain inactive until provider, consent and scheduling are ready.</span><button class="retention-text-button" type="button" id="retentionComposeFromFlows">Create a campaign →</button></div>
     </section>
-    <section class="retention-panel retention-campaigns-panel">
+    <section class="retention-panel retention-campaigns-panel" id="retentionCampaigns">
       <div class="retention-panel-head"><div><span class="retention-kicker">CAMPAIGN ACTIVITY</span><h2>Recent SMS campaigns</h2><p>Drafts and approval decisions in this workspace.</p></div><span class="retention-count-pill" id="retentionCampaignCount">0 drafts</span></div>
       <div id="retentionApprovalQueue" class="retention-queue"><div class="retention-empty"><strong>No campaigns yet</strong><p>Your prepared messages will appear here.</p></div></div>
     </section>
   </div>
   <div class="retention-lower-grid">
-    <section class="retention-panel">
+    <section class="retention-panel" id="retentionSubscribersPanel">
       <div class="retention-panel-head"><div><span class="retention-kicker">AUDIENCE</span><h2>Subscriber sources</h2><p>Only contacts with recorded SMS marketing consent can be eligible.</p></div></div>
       <div class="retention-source-list">
         <div><span class="retention-source-mark">E</span><div><strong>EMB SPARKLY store</strong><small>Customer sync not connected to an SMS consent list</small></div><span class="retention-source-state">Not synced</span></div>
@@ -419,7 +422,7 @@
       <p class="retention-preview-note" id="retentionFormMessage" role="status" aria-live="polite">Connect an SMS provider and import consent-verified subscribers before sending can be enabled. Saving a draft does not send a message.</p>
     </form>
   </section>
-  <section class="retention-panel retention-integrations">
+  <section class="retention-panel retention-integrations" id="retentionIntegrations">
     <div class="retention-panel-head"><div><span class="retention-kicker">INTEGRATIONS</span><h2>Connect your messaging tools</h2><p>Delivery stays locked until the provider and customer permissions are configured.</p></div></div>
     <div class="retention-integration-grid">
       <article><span class="retention-integration-logo">SMS</span><div><strong>SMS delivery provider</strong><small>Provider credentials and approved sender identity are not configured.</small></div><span class="retention-source-state">Not connected</span></article>
