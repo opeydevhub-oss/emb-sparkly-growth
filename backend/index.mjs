@@ -2523,6 +2523,81 @@ async function handleCampaignStatusUpdate(request, campaignId) {
 }
 
 
+
+async function handleRetentionDrafts(request) {
+  const auth = await getEngagementOwner(request);
+  if (auth.error) return auth.error;
+  if (request.method === "GET") {
+    try {
+      const result = await pool.query(
+        "SELECT id, title, description, proposed_payload, status, requested_by, reviewed_by, reviewed_at, created_at FROM approval_requests WHERE action_type = 'customer_sms' ORDER BY created_at DESC LIMIT 100"
+      );
+      return json(request, { ok: true, drafts: result.rows });
+    } catch (error) {
+      console.error("Customer retention list failed", { code: error?.code || "UNKNOWN" });
+      return json(request, { error: "Saved customer messages could not be loaded." }, 500);
+    }
+  }
+  let body;
+  try {
+    const raw = await request.text();
+    if (raw.length > 8000) return json(request, { error: "Request is too large" }, 413);
+    body = JSON.parse(raw);
+  } catch {
+    return json(request, { error: "Invalid customer message draft" }, 400);
+  }
+  const campaign = safeEngagementText(body?.campaign, 100);
+  const message = safeEngagementText(body?.message, 480);
+  const purpose = safeEngagementText(body?.purpose, 32);
+  const audience = safeEngagementText(body?.audience, 32);
+  if (!campaign || !message || !["seasonal","comeback","new_arrivals","birthday","custom"].includes(purpose) ||
+      !["all_consented","returning","inactive","recent","birthday"].includes(audience)) {
+    return json(request, { error: "Provide a campaign name, message, valid purpose and audience." }, 400);
+  }
+  try {
+    const result = await pool.query(
+      "INSERT INTO approval_requests (action_type, title, description, proposed_payload, status, requested_by) VALUES ('customer_sms', $1, $2, $3::jsonb, 'pending', $4) RETURNING id, title, description, proposed_payload, status, requested_by, created_at",
+      [campaign, "SMS draft for " + audience.replaceAll("_", " ") + ". Saved for owner review; no message has been sent.", JSON.stringify({ campaign, message, purpose, audience, channel: "sms", execution_mode: "manual_only" }), auth.userId]
+    );
+    return json(request, { ok: true, draft: result.rows[0], note: "Saved for review. No SMS has been sent." }, 201);
+  } catch (error) {
+    console.error("Customer retention draft save failed", { code: error?.code || "UNKNOWN" });
+    return json(request, { error: "The customer message draft could not be saved." }, 500);
+  }
+}
+
+async function handleRetentionApproval(request) {
+  const auth = await getEngagementOwner(request);
+  if (auth.error) return auth.error;
+  let body;
+  try {
+    const raw = await request.text();
+    if (raw.length > 2000) return json(request, { error: "Request is too large" }, 413);
+    body = JSON.parse(raw);
+  } catch {
+    return json(request, { error: "Invalid approval request" }, 400);
+  }
+  const approvalId = safeEngagementText(body?.approval_id, 50);
+  const decision = safeEngagementText(body?.decision, 12)?.toLowerCase();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(approvalId || "") ||
+      !["approve","reject"].includes(decision)) return json(request, { error: "A valid draft and approval decision are required." }, 400);
+  try {
+    const result = await pool.query(
+      "UPDATE approval_requests SET status = $1, reviewed_by = $2, reviewed_at = now() WHERE id = $3 AND action_type = 'customer_sms' AND status = 'pending' RETURNING id, status, reviewed_by, reviewed_at",
+      [decision === "approve" ? "approved" : "rejected", auth.userId, approvalId]
+    );
+    if (!result.rowCount) return json(request, { error: "This draft is no longer awaiting review." }, 409);
+    await pool.query(
+      "INSERT INTO activity_logs (actor_id, action, entity_type, entity_id, summary, metadata) VALUES ($1, $2, 'customer_sms', $3, $4, $5::jsonb)",
+      [auth.userId, "customer_sms_" + decision, approvalId, "SMS draft " + decision + "d. No SMS was sent.", JSON.stringify({ status: result.rows[0].status })]
+    );
+    return json(request, { ok: true, approval: result.rows[0], note: "Review recorded. Sending remains disabled." });
+  } catch (error) {
+    console.error("Customer retention approval failed", { code: error?.code || "UNKNOWN" });
+    return json(request, { error: "The review decision could not be saved." }, 500);
+  }
+}
+
 export default {
   async fetch(request) {
     const url = new URL(request.url);
@@ -2547,6 +2622,9 @@ export default {
     if (url.pathname === "/api/leads/update" && request.method === "POST") {
       return handlePublicLeadUpdate(request);
     }
+
+    if (url.pathname === "/api/customer-retention/drafts" && ["GET", "POST"].includes(request.method)) return handleRetentionDrafts(request);
+    if (url.pathname === "/api/approvals/customer-sms" && request.method === "POST") return handleRetentionApproval(request);
 
     if (url.pathname === "/api/customer-engagement" && request.method === "GET") {
       return handleCustomerEngagementList(request);
