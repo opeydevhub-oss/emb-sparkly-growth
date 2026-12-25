@@ -48,7 +48,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Vite module and stylesheet filenames are content-hashed. Always fetch the
+  // Network-first: Vite module and stylesheet filenames are content-hashed. Always fetch the
   // current URL first, then retain successful responses for offline fallback.
   if (request.destination === "script" || request.destination === "style") {
     event.respondWith(
