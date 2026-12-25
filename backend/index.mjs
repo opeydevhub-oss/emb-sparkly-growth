@@ -2581,20 +2581,29 @@ async function handleRetentionApproval(request) {
   const decision = safeEngagementText(body?.decision, 12)?.toLowerCase();
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(approvalId || "") ||
       !["approve","reject"].includes(decision)) return json(request, { error: "A valid draft and approval decision are required." }, 400);
+  const client = await pool.connect();
   try {
-    const result = await pool.query(
+    await client.query("BEGIN");
+    const result = await client.query(
       "UPDATE approval_requests SET status = $1, reviewed_by = $2, reviewed_at = now() WHERE id = $3 AND action_type = 'customer_sms' AND status = 'pending' RETURNING id, status, reviewed_by, reviewed_at",
       [decision === "approve" ? "approved" : "rejected", auth.userId, approvalId]
     );
-    if (!result.rowCount) return json(request, { error: "This draft is no longer awaiting review." }, 409);
-    await pool.query(
+    if (!result.rowCount) {
+      await client.query("ROLLBACK");
+      return json(request, { error: "This draft is no longer awaiting review." }, 409);
+    }
+    await client.query(
       "INSERT INTO activity_logs (actor_id, action, entity_type, entity_id, summary, metadata) VALUES ($1, $2, 'customer_sms', $3, $4, $5::jsonb)",
       [auth.userId, "customer_sms_" + decision, approvalId, "SMS draft " + decision + "d. No SMS was sent.", JSON.stringify({ status: result.rows[0].status })]
     );
+    await client.query("COMMIT");
     return json(request, { ok: true, approval: result.rows[0], note: "Review recorded. Sending remains disabled." });
   } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
     console.error("Customer retention approval failed", { code: error?.code || "UNKNOWN" });
     return json(request, { error: "The review decision could not be saved." }, 500);
+  } finally {
+    client.release();
   }
 }
 
