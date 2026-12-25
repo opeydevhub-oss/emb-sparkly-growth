@@ -1310,7 +1310,7 @@ function bindCampaigns() {
   document.getElementById("campaignList")?.addEventListener("click", handleCampaignAction);
 }
 
-function navigateTo(viewName, updateUrl = true) {
+function navigateTo(viewName, updateUrl = true, activeNavKey = null, activeNavTitle = null) {
   const view = VIEW_TITLES[viewName] ? viewName : "overview";
   document.querySelectorAll("[data-view]").forEach((section) => {
     const isActive = section.dataset.view === view;
@@ -1319,12 +1319,12 @@ function navigateTo(viewName, updateUrl = true) {
     section.setAttribute("aria-hidden", String(!isActive));
   });
   document.querySelectorAll(".nav-link[data-view-link]").forEach((link) => {
-    const isActive = link.dataset.viewLink === view;
+    const isActive = activeNavKey ? link.dataset.navKey === activeNavKey : link.dataset.primaryNav === "true" && link.dataset.viewLink === view;
     link.classList.toggle("active", isActive);
     if (isActive) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   });
-  setText("breadcrumbTitle", VIEW_TITLES[view]);
+  setText("breadcrumbTitle", activeNavTitle || VIEW_TITLES[view]);
   sidebar?.classList.remove("open");
   menuButton?.setAttribute("aria-expanded", "false");
   if (updateUrl && window.location.hash !== `#${view}`) {
@@ -2039,7 +2039,7 @@ function bindNavigation() {
     const view = control.dataset.viewLink;
     if (!VIEW_TITLES[view]) return;
     event.preventDefault();
-    navigateTo(view);
+    navigateTo(view, true, control.dataset.navKey || null, control.dataset.navTitle || null);
   });
 
   window.addEventListener("popstate", () => {
