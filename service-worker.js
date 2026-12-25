@@ -1,17 +1,14 @@
 "use strict";
 
-// Vite bundles application modules into hashed assets under /assets. Do not
-// precache the old source paths (assets/js/app.js, auth.js, login.js): those
-// files are not present in the production dist folder and would make
-// cache.addAll() reject the entire install, leaving an older worker active.
-const CACHE_NAME = "emb-growth-shell-v21";
+// Keep this cache deliberately small and limited to files guaranteed to exist
+// in the Vite output. Vite fingerprints CSS, JS and imported assets, so source
+// paths such as assets/css/app.css do not exist in dist and must not be
+// included in cache.addAll().
+const CACHE_NAME = "emb-growth-shell-v22";
 const BASE_PATH = new URL(".", self.registration.scope).pathname;
 const APP_SHELL = [
-  BASE_PATH,
   `${BASE_PATH}index.html`,
   `${BASE_PATH}login.html`,
-  `${BASE_PATH}assets/icon.svg`,
-  `${BASE_PATH}assets/css/app.css`,
   `${BASE_PATH}manifest.webmanifest`
 ];
 
@@ -36,11 +33,9 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
 
-  // Always prefer the latest HTML so dashboard fixes and theme controls are not
-  // trapped behind an old cached page. Keep the cached shell as an offline fallback.
   if (request.mode === "navigate" || request.destination === "document") {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: "no-store" })
         .then((response) => {
           if (response.ok) {
             const copy = response.clone();
@@ -53,8 +48,8 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // JavaScript and CSS must check the network first. Vite's hashed modules are
-  // intentionally not precached; cache successful network responses only.
+  // Network-first: Vite module and stylesheet filenames are content-hashed. Always fetch the
+  // current URL first, then retain successful responses for offline fallback.
   if (request.destination === "script" || request.destination === "style") {
     event.respondWith(
       fetch(request, { cache: "no-store" })
