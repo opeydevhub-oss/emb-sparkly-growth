@@ -116,16 +116,28 @@
             </article>
           </section>
 
-          <section class="bottom-grid">
-            <article class="panel">
-              <div class="panel-heading"><div><h3>New public leads</h3><p>Buying-interest discussions found through public web search.</p></div><button class="text-link view-action" type="button" data-view-link="opportunities">Open lead queue →</button></div>
-              <div class="empty-list" id="overviewOpportunityContent"><div class="empty-list-icon">✧</div><div><strong>Loading opportunities</strong><p>Checking your business workspace.</p></div></div>
+          <section class="bottom-grid dashboard-activity-grid">
+            <article class="panel dashboard-list-panel">
+              <div class="panel-heading"><div><h3>Top performing campaigns</h3><p>Ranked by verified campaign page views and paid orders.</p></div><button class="text-link view-action" type="button" data-view-link="campaigns">All campaigns →</button></div>
+              <div class="dashboard-campaign-list" id="overviewTopCampaigns"><div class="detail-empty"><strong>Campaign data not loaded</strong><p>Saved campaign performance will appear when available.</p></div></div>
             </article>
-            <article class="panel">
+            <article class="panel dashboard-list-panel">
+              <div class="panel-heading"><div><h3>Recent campaigns</h3><p>Latest campaign plans and their current status.</p></div><button class="text-link view-action" type="button" data-view-link="campaigns">Manage →</button></div>
+              <div class="dashboard-campaign-list" id="overviewRecentCampaigns"><div class="detail-empty"><strong>No campaign activity yet</strong><p>Create a campaign draft to start tracking activity.</p></div></div>
+            </article>
+            <article class="panel dashboard-list-panel">
               <div class="panel-heading"><div><h3>Connected sources</h3><p>Accounts and platforms feeding this workspace.</p></div><button class="text-link view-action" type="button" data-view-link="connections">Manage →</button></div>
               <div class="connection-summary" id="overviewConnectionSummary">Checking connection status…</div>
               <button class="button button-primary view-action" type="button" data-view-link="connections">Manage connections</button>
             </article>
+          </section>
+          <section class="panel dashboard-quick-actions">
+            <div class="panel-heading"><div><h3>Quick actions</h3><p>Move from insight to action without leaving your workspace.</p></div></div>
+            <div class="dashboard-action-grid">
+              <button class="dashboard-action-card view-action" type="button" data-view-link="campaigns"><span>＋</span><strong>Create campaign</strong><small>Build a trackable campaign draft.</small></button>
+              <button class="dashboard-action-card view-action" type="button" data-view-link="retention"><span>✉</span><strong>Prepare SMS message</strong><small>Draft a customer message for approval.</small></button>
+              <button class="dashboard-action-card view-action" type="button" data-view-link="opportunities"><span>⌕</span><strong>Discover buyers</strong><small>Review public buying-interest leads.</small></button>
+            </div>
           </section>
         </section>
 
