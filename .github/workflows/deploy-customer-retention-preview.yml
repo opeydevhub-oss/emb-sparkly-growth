@@ -1,0 +1,66 @@
+name: Deploy customer retention API preview
+
+on:
+  push:
+    branches:
+      - feature/customer-retention-dashboard
+    paths:
+      - "backend/**"
+      - ".github/workflows/deploy-customer-retention-preview.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/customer-retention-dashboard
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install backend dependencies
+        run: npm install --prefix backend --no-audit --no-fund
+
+      - name: Check API syntax
+        run: node --check backend/index.mjs
+
+      - name: Install Neon CLI
+        run: npm install --global neon
+
+      - name: Link Neon project
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: neon link --project-id steep-queen-11193493 --no-env-pull -y
+
+      - name: Select isolated customer retention development branch
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: neon checkout customer-retention-dev --no-env-pull
+
+      - name: Deploy preview API only to the isolated development branch
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: neon functions deploy growthapi --src backend
+
+      - name: Smoke test preview API
+        run: |
+          BASE="https://br-steep-fire-bhlzfgez-growthapi.compute.c-10.eu-central-1.aws.neon.tech"
+          HEALTH="$(curl -sS -o /tmp/health.json -w "%{http_code}" "$BASE/health")"
+          echo "Preview health: $HEALTH"
+          test "$HEALTH" = "200"
+          PREFLIGHT="$(curl -sS -o /dev/null -w "%{http_code}" -X OPTIONS "$BASE/api/customer-retention/drafts" -H "Origin: https://opeydevhub-oss.github.io" -H "Access-Control-Request-Method: GET" -H "Access-Control-Request-Headers: authorization")"
+          echo "Retention CORS preflight: $PREFLIGHT"
+          test "$PREFLIGHT" = "204"
+          UNAUTH="$(curl -sS -o /dev/null -w "%{http_code}" "$BASE/api/customer-retention/drafts" -H "Origin: https://opeydevhub-oss.github.io")"
+          echo "Retention route without owner token: $UNAUTH"
+          test "$UNAUTH" = "401"
+          APPROVAL_UNAUTH="$(curl -sS -o /dev/null -w "%{http_code}" -X POST "$BASE/api/approvals/customer-sms" -H "Origin: https://opeydevhub-oss.github.io" -H "Content-Type: application/json" --data '{}')"
+          echo "Approval route without owner token: $APPROVAL_UNAUTH"
+          test "$APPROVAL_UNAUTH" = "401"
