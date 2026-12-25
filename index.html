@@ -119,8 +119,9 @@
           <section class="content-grid">
             <article class="panel performance-panel">
               <div class="panel-heading"><div><h3>Performance overview</h3><p id="performanceSummary">Your live performance summary will appear here.</p></div><span class="panel-kicker">PERFORMANCE</span></div>
-              <div class="chart-empty" id="performanceEmpty"><div class="chart-icon">⌁</div><strong>Performance timeline</strong><p>Trend charts will appear when a connected source provides daily performance records.</p></div>
-              <div class="chart-legend"><span><i class="legend-dot visits"></i> Visits</span><span><i class="legend-dot orders"></i> Paid orders</span><span class="chart-period">Last 30 days</span></div>
+              <div class="overview-chart-toolbar"><label for="overviewTrendMetric">Trend metric</label><select id="overviewTrendMetric"><option value="facebook:page_views_total">Facebook page views</option><option value="facebook:page_post_engagements">Facebook post engagements</option><option value="instagram:reach">Instagram reach</option></select></div>
+              <div class="overview-chart-canvas" id="performanceEmpty"><svg id="overviewTrendChart" viewBox="0 0 700 230" role="img" aria-label="Daily social performance trend"></svg><div class="overview-chart-empty" id="overviewTrendEmpty">Connect Meta and sync insights to see verified daily trends.</div></div>
+              <div class="chart-legend"><span><i class="legend-dot visits"></i> Daily metric</span><span class="chart-period">Last 30 days</span><span id="overviewTrendSummary">Awaiting synced data</span></div>
             </article>
             <article class="panel insight-panel">
               <div class="panel-heading"><div><div class="eyebrow">INTELLIGENCE</div><h3>Latest growth signals</h3><p>Insights generated from available business data.</p></div><span class="sparkle-mark">✧</span></div>
@@ -143,6 +144,10 @@
               <div class="connection-summary" id="overviewConnectionSummary">Checking connection status…</div>
               <button class="button button-primary view-action" type="button" data-view-link="connections">Manage connections</button>
             </article>
+          </section>
+          <section class="panel overview-funnel-panel">
+            <div class="panel-heading"><div><h3>Storefront conversion journey</h3><p>Verified events recorded during the selected reporting period.</p></div><span class="panel-kicker">WEBSITE ACTIVITY</span></div>
+            <div id="overviewWebsiteFunnel" class="overview-funnel-grid"><p class="detail-empty">Waiting for storefront event data.</p></div>
           </section>
           <section class="panel dashboard-quick-actions">
             <div class="panel-heading"><div><h3>Quick actions</h3><p>Move from insight to action without leaving your workspace.</p></div></div>
