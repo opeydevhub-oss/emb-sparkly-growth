@@ -188,3 +188,30 @@ html[data-theme="dark"] .retention-dashboard .retention-panel-head h2 { color:#f
 .main-nav { gap:3px; }
 .nav-link { min-height:37px; }
 @media(max-width:720px) { .retention-section-nav { margin-bottom:18px; } .retention-section-nav a { padding:8px 10px; } }
+
+
+/* Live customer-retention charts: only render from saved campaign records. */
+.retention-analytics-grid{display:grid;grid-template-columns:1.12fr .88fr;gap:16px;margin:16px 0}
+.retention-chart-panel{min-height:300px}
+.retention-chart-wrap{width:100%;overflow:hidden;color:#89948a}
+.retention-chart-wrap svg{display:block;width:100%;height:auto;min-height:190px;overflow:visible}
+.retention-chart-foot{display:flex;align-items:center;justify-content:space-between;padding-top:10px;border-top:1px solid var(--line);color:var(--muted);font-size:10px}
+.retention-chart-foot span{display:flex;align-items:center;gap:7px}
+.retention-legend-dot{width:8px;height:8px;border-radius:50%;background:#b99555}
+.retention-chart-foot strong{color:#315d47}
+.retention-purpose-chart{display:grid;gap:13px;min-height:150px;align-content:center}
+.retention-purpose-row{display:grid;gap:6px}
+.retention-purpose-label{display:flex;justify-content:space-between;gap:12px;color:#657267;font-size:10px;text-transform:capitalize}
+.retention-purpose-label strong{color:#315d47}
+.retention-purpose-track{height:8px;border-radius:20px;background:#edf0e8;overflow:hidden}
+.retention-purpose-track span{display:block;height:100%;border-radius:20px;background:linear-gradient(90deg,#315d47,#b99555)}
+.retention-chart-empty{display:grid;min-height:140px;place-items:center;padding:20px;text-align:center;color:var(--muted);font-size:11px;line-height:1.6}
+.retention-status-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding-top:13px;border-top:1px solid var(--line)}
+.retention-status-summary>div{display:grid;grid-template-columns:9px 1fr;gap:3px 6px;align-items:center;color:var(--muted);font-size:9px}
+.retention-status-summary strong{grid-column:2;color:#315d47;font-size:15px}
+.retention-status-dot{width:7px;height:7px;border-radius:50%;background:#b99555}
+.retention-status-dot.approved{background:#64896a}.retention-status-dot.rejected{background:#b77f68}
+@media(max-width:900px){.retention-analytics-grid{grid-template-columns:1fr}}
+@media(max-width:560px){.retention-panel{padding:15px}.retention-status-summary{grid-template-columns:1fr}.retention-status-summary>div{grid-template-columns:9px 1fr auto}.retention-status-summary strong{grid-column:3;grid-row:1}}
+html[data-theme="dark"] .retention-chart-foot strong,html[data-theme="dark"] .retention-purpose-label strong,html[data-theme="dark"] .retention-status-summary strong{color:#e5d5ae}
+html[data-theme="dark"] .retention-purpose-track{background:#2a3e32}
