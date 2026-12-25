@@ -798,9 +798,96 @@ function renderWebsiteActivity(rows = []) {
   }
 }
 
+function renderOverviewTrend(rows = [], days = currentPeriod) {
+  const svg = document.getElementById("overviewTrendChart");
+  const empty = document.getElementById("overviewTrendEmpty");
+  const select = document.getElementById("overviewTrendMetric");
+  if (!svg || !select) return;
+  const [platform, metricName] = select.value.split(":");
+  const series = (Array.isArray(rows) ? rows : [])
+    .filter((row) => row.platform === platform && row.metric_name === metricName && row.metric_date)
+    .map((row) => ({ date: String(row.metric_date).slice(0, 10), value: Number(row.metric_value || 0) }))
+    .filter((row) => Number.isFinite(row.value))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const NS = "http://www.w3.org/2000/svg";
+  const make = (tag, attrs = {}) => {
+    const node = document.createElementNS(NS, tag);
+    Object.entries(attrs).forEach(([key, value]) => node.setAttribute(key, String(value)));
+    svg.append(node);
+    return node;
+  };
+  svg.replaceChildren();
+  if (!series.length) {
+    if (empty) { empty.hidden = false; empty.textContent = "No daily records for this metric yet. Sync Meta insights or choose another metric."; }
+    setText("overviewTrendSummary", "No daily records");
+    return;
+  }
+  if (empty) empty.hidden = true;
+  const max = Math.max(1, ...series.map((point) => point.value));
+  [0, 1, 2, 3].forEach((step) => {
+    const y = 22 + step * 49;
+    make("line", { x1: 48, y1: y, x2: 680, y2: y, stroke: "currentColor", "stroke-opacity": ".13", "stroke-dasharray": "4 5" });
+    const label = make("text", { x: 38, y: y + 4, "text-anchor": "end", fill: "currentColor", "font-size": "10" });
+    label.textContent = formatNumber(Math.round(max * (3-step) / 3));
+  });
+  const points = series.map((point, index) => ({
+    ...point,
+    x: series.length === 1 ? 364 : 52 + index * (620 / (series.length - 1)),
+    y: 168 - point.value / max * 130
+  }));
+  const line = points.map((point, index) => (index ? "L " : "M ") + point.x + " " + point.y).join(" ");
+  const area = line + " L " + points[points.length - 1].x + " 180 L " + points[0].x + " 180 Z";
+  make("path", { d: area, fill: "#315d47", "fill-opacity": ".10" });
+  make("path", { d: line, fill: "none", stroke: "#315d47", "stroke-width": "3", "stroke-linecap": "round", "stroke-linejoin": "round" });
+  points.forEach((point, index) => {
+    make("circle", { cx: point.x, cy: point.y, r: series.length > 45 ? 2.5 : 4, fill: "#b99555", stroke: "#fffdf8", "stroke-width": "1.5" });
+    if (index === 0 || index === points.length - 1 || index % Math.max(1, Math.floor(points.length / 5)) === 0) {
+      const label = make("text", { x: point.x, y: 205, "text-anchor": "middle", fill: "currentColor", "font-size": "10" });
+      label.textContent = new Date(point.date + "T00:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    }
+  });
+  const total = series.reduce((sum, point) => sum + point.value, 0);
+  setText("overviewTrendSummary", formatNumber(total) + " recorded across " + series.length + " daily snapshots");
+}
+
+function renderWebsiteFunnel(rows = []) {
+  const target = document.getElementById("overviewWebsiteFunnel");
+  if (!target) return;
+  target.replaceChildren();
+  const definitions = [
+    ["page_view", "Page views"],
+    ["product_view", "Product views"],
+    ["add_to_cart", "Add to cart"],
+    ["checkout_start", "Checkout starts"],
+    ["whatsapp_click", "WhatsApp clicks"]
+  ];
+  const values = new Map((Array.isArray(rows) ? rows : []).map((row) => [row.event_name, Number(row.events || 0)]));
+  const max = Math.max(1, ...definitions.map(([key]) => values.get(key) || 0));
+  definitions.forEach(([key, label]) => {
+    const row = document.createElement("div");
+    row.className = "overview-funnel-row";
+    const head = document.createElement("div");
+    head.className = "overview-funnel-head";
+    const name = document.createElement("span");
+    name.textContent = label;
+    const count = document.createElement("strong");
+    count.textContent = formatNumber(values.get(key) || 0);
+    head.append(name, count);
+    const track = document.createElement("div");
+    track.className = "overview-funnel-track";
+    const fill = document.createElement("span");
+    fill.style.width = ((values.get(key) || 0) / max * 100) + "%";
+    track.append(fill);
+    row.append(head, track);
+    target.append(row);
+  });
+}
+
 function renderOverview(payload) {
   currentOverview = payload;
   renderWebsiteActivity(payload.websiteActivity || []);
+  renderOverviewTrend(payload.socialInsights || [], payload.periodDays || currentPeriod);
+  renderWebsiteFunnel(payload.websiteActivity || []);
   const metrics = payload.metrics || {};
   const revenue = formatRevenue(metrics.revenueByCurrency);
 
@@ -2078,6 +2165,10 @@ async function initDashboard() {
   menuButton?.addEventListener("click", () => {
     const isOpen = sidebar?.classList.toggle("open") ?? false;
     menuButton.setAttribute("aria-expanded", String(isOpen));
+  });
+
+  document.getElementById("overviewTrendMetric")?.addEventListener("change", () => {
+    renderOverviewTrend(currentOverview?.socialInsights || [], currentPeriod);
   });
 
   document.querySelectorAll(".period-option").forEach((button) => {
