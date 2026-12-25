@@ -89,8 +89,8 @@ if (form) {
             try {
               await api("/api/approvals/customer-sms", { method: "POST", body: { approval_id: draft.id, decision } });
               formNote.textContent = decision === "approve"
-                ? "Approval recorded. Delivery remains locked until SMS setup is complete."
-                : "Campaign rejected. No message was sent.";
+                ? "Approval recorded. No SMS was sent."
+                : "Draft rejected. No SMS was sent.";
               await loadDrafts();
             } catch (error) {
               button.disabled = false;
