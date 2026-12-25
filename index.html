@@ -13,6 +13,7 @@
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
   <link rel="stylesheet" href="./assets/css/app.css?v=20261204-public-lead-discovery-1">
   <link rel="stylesheet" href="./assets/css/redesign.css">
+  <link rel="stylesheet" href="./assets/css/customer-retention.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -31,6 +32,7 @@
         <a class="nav-link" href="#opportunities" data-view-link="opportunities"><span class="nav-icon">◎</span> Lead discovery <span class="nav-count" id="opportunityCount">0</span></a>
         <a class="nav-link" href="#engagement" data-view-link="engagement"><span class="nav-icon">✉</span> Customer inbox <span class="nav-count" id="engagementCount">0</span></a>
         <a class="nav-link" href="#campaigns" data-view-link="campaigns"><span class="nav-icon">◫</span> Campaigns</a>
+        <a class="nav-link" href="#retention" data-view-link="retention"><span class="nav-icon">✉</span> Customer retention <span class="nav-count" id="retentionPendingCount">0</span></a>
         <a class="nav-link" href="#website" data-view-link="website"><span class="nav-icon">◎</span> Website intelligence</a>
         <a class="nav-link" href="#search" data-view-link="search"><span class="nav-icon">⌕</span> Search intelligence</a>
         <a class="nav-link" href="#insights" data-view-link="insights"><span class="nav-icon">✧</span> Growth signals</a>
@@ -345,6 +347,42 @@
           </article>
         </section>
 
+        <section class="workspace-view" id="retention" data-view="retention" hidden aria-labelledby="retentionTitle">
+          <div class="view-heading"><div><div class="eyebrow">CUSTOMER RELATIONSHIPS</div><h1 id="retentionTitle">Customer retention</h1><p>Prepare thoughtful SMS messages for customer review. Nothing is sent automatically.</p></div><span class="view-count">APPROVAL-FIRST MODE</span></div>
+          <div class="retention-status-banner"><span class="retention-status-dot"></span><div><strong>Manual approval is active</strong><p>Messages stay in this workspace until reviewed. SMS delivery is disabled until a provider, customer consent and secure sending workflow are configured.</p></div></div>
+          <section class="retention-metric-grid" aria-label="Customer retention metrics">
+            <article class="metric-card"><div class="metric-top"><span>Eligible subscribers</span><span class="metric-symbol green">◎</span></div><div class="metric-value" id="retentionSubscribers">—</div><div class="metric-foot">Consent-verified contacts only</div></article>
+            <article class="metric-card"><div class="metric-top"><span>Draft messages</span><span class="metric-symbol gold">✎</span></div><div class="metric-value" id="retentionDraftCount">0</div><div class="metric-foot">Prepared for review</div></article>
+            <article class="metric-card"><div class="metric-top"><span>Awaiting approval</span><span class="metric-symbol gold">◎</span></div><div class="metric-value" id="retentionPending">0</div><div class="metric-foot">Owner action required</div></article>
+            <article class="metric-card"><div class="metric-top"><span>Messages sent</span><span class="metric-symbol green">↗</span></div><div class="metric-value" id="retentionSent">—</div><div class="metric-foot">Sending is not enabled</div></article>
+          </section>
+          <div class="retention-layout">
+            <article class="panel retention-composer"><div class="panel-heading"><div><h3>Prepare a message</h3><p>Create an SMS draft for approval. This preview does not contact customers.</p></div><span class="feature-state">DRAFT STUDIO</span></div>
+              <form id="retentionDraftForm" class="retention-form">
+                <label>Message purpose<select name="purpose" required><option value="seasonal">Seasonal greeting</option><option value="comeback">Customer comeback reminder</option><option value="new_arrivals">New arrivals announcement</option><option value="birthday">Birthday greeting</option><option value="custom">Custom update</option></select></label>
+                <label>Audience<select name="audience" required><option value="all_consented">All consented subscribers</option><option value="returning">Returning customers</option><option value="inactive">Inactive customers</option><option value="recent">Recent customers</option><option value="birthday">Birthday customers</option></select></label>
+                <label>Campaign name<input name="campaign" maxlength="100" placeholder="e.g. New year appreciation" required></label>
+                <label>SMS message<textarea name="message" rows="6" maxlength="480" placeholder="Write a concise message. Use {first_name} for personalisation." required></textarea><span class="retention-field-note"><span id="retentionCharCount">0</span>/480 characters · SMS length and carrier segments will be checked before launch.</span></label>
+                <div class="retention-form-actions"><button class="button button-light" type="button" id="retentionTemplateButton">Use suggested template</button><button class="button button-primary" type="submit">Save draft for review</button></div>
+                <p class="retention-preview-note" id="retentionFormMessage" role="status" aria-live="polite">Preview mode: drafts are held in this browser session only. They are not stored in Neon or sent.</p>
+              </form>
+            </article>
+            <div class="retention-side-stack">
+              <article class="panel"><div class="panel-heading"><div><h3>Approval queue</h3><p>Review each message before any future delivery.</p></div><span class="feature-state">OWNER REVIEW</span></div><div id="retentionApprovalQueue" class="retention-queue"><div class="detail-empty"><strong>No drafts yet</strong><p>Prepared messages will appear here for review.</p></div></div></article>
+              <article class="panel"><div class="panel-heading"><div><h3>Automation ideas</h3><p>Suggested flows, not active automations.</p></div></div>
+                <div class="retention-flow-list">
+                  <div class="retention-flow"><span class="retention-flow-icon">✦</span><div><strong>Seasonal greetings</strong><small>Prepare holiday messages ahead of key dates.</small></div><span class="retention-flow-state">Planned</span></div>
+                  <div class="retention-flow"><span class="retention-flow-icon">↻</span><div><strong>Comeback reminders</strong><small>Suggest a follow-up after a customer-defined inactive period.</small></div><span class="retention-flow-state">Planned</span></div>
+                  <div class="retention-flow"><span class="retention-flow-icon">✧</span><div><strong>New arrivals</strong><small>Prepare announcements when new products are added.</small></div><span class="retention-flow-state">Planned</span></div>
+                </div>
+              </article>
+            </div>
+          </div>
+          <article class="panel retention-compliance-panel"><div class="panel-heading"><div><h3>Before SMS can go live</h3><p>Required safeguards before the first real customer message.</p></div><span class="feature-state">SETUP REQUIRED</span></div>
+            <div class="retention-check-grid"><div><span>01</span><strong>SMS provider</strong><small>Connect a compliant provider and sender identity.</small></div><div><span>02</span><strong>Customer consent</strong><small>Import only customers who opted in to marketing SMS.</small></div><div><span>03</span><strong>Unsubscribe handling</strong><small>Support STOP and suppression lists before delivery.</small></div><div><span>04</span><strong>Approval audit</strong><small>Record who approved each message and when.</small></div></div>
+          </article>
+        </section>
+
         <section class="workspace-view" id="website" data-view="website" hidden aria-labelledby="websiteTitle">
           <div class="view-heading"><div><div class="eyebrow">STORE PERFORMANCE</div><h1 id="websiteTitle">Website intelligence</h1><p>Traffic and order indicators reported by the connected EMB SPARKLY store.</p></div><span class="view-count">LIVE METRICS</span></div>
           <section class="metric-grid metric-grid-three"><article class="metric-card"><div class="metric-top"><span>Store visits</span><span class="metric-symbol green">↗</span></div><div class="metric-value" id="websiteVisits">—</div><div class="metric-foot">Selected period</div></article><article class="metric-card"><div class="metric-top"><span>Paid orders</span><span class="metric-symbol gold">▣</span></div><div class="metric-value" id="websiteOrders">—</div><div class="metric-foot">Payment confirmed; excludes cancelled/refunded</div></article><article class="metric-card"><div class="metric-top"><span>Paid revenue</span><span class="metric-symbol green">$</span></div><div class="metric-value" id="websiteRevenue">—</div><div class="metric-foot">Paid orders only</div></article></section>
@@ -454,5 +492,6 @@
     })();
   </script>t>
   <script type="module" src="./assets/js/app.js"></script>
+  <script type="module" src="./assets/js/customer-retention.js"></script>
 </body>
 </html>
