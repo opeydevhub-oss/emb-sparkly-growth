@@ -93,7 +93,7 @@ test("customer SMS review decisions are transactional and audited without sendin
   assert.doesNotMatch(backend, /url\.pathname === "\/api\/approvals\/customer-sms\/send"/);
 });
 
-test("customer retention interface saves drafts and clearly reports that approval never sends SMS", () => {
+test("customer retention interface saves drafts and clearly reports that approval never sends SMS", async () => {
   const retention = await read("../assets/js/customer-retention.js");
   assert.match(retention, /\/api\/customer-retention\/drafts/);
   assert.match(retention, /\/api\/approvals\/customer-sms/);
