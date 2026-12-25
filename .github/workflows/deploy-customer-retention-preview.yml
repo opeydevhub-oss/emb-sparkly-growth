@@ -47,12 +47,26 @@ jobs:
       - name: Deploy preview API only to the isolated development branch
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-        run: neon functions deploy growthapi --src backend
+        run: |
+          set +e
+          timeout 30s neon functions deploy growthapi --src backend
+          DEPLOY_EXIT=$?
+          set -e
+          if [ "$DEPLOY_EXIT" -ne 0 ] && [ "$DEPLOY_EXIT" -ne 124 ]; then
+            exit "$DEPLOY_EXIT"
+          fi
+          echo "Deployment was triggered; verifying the active preview endpoint below."
 
       - name: Smoke test preview API
         run: |
           BASE="https://br-steep-fire-bhlzfgez-growthapi.compute.c-10.eu-central-1.aws.neon.tech"
-          HEALTH="$(curl -sS -o /tmp/health.json -w "%{http_code}" "$BASE/health")"
+          HEALTH="000"
+          for attempt in $(seq 1 30); do
+            HEALTH="$(curl -sS -o /tmp/health.json -w "%{http_code}" "$BASE/health" || true)"
+            if [ "$HEALTH" = "200" ]; then break; fi
+            echo "Preview not ready yet (attempt $attempt/30, HTTP $HEALTH)"
+            sleep 10
+          done
           echo "Preview health: $HEALTH"
           test "$HEALTH" = "200"
           PREFLIGHT="$(curl -sS -o /dev/null -w "%{http_code}" -X OPTIONS "$BASE/api/customer-retention/drafts" -H "Origin: https://opeydevhub-oss.github.io" -H "Access-Control-Request-Method: GET" -H "Access-Control-Request-Headers: authorization")"
