@@ -81,3 +81,216 @@ html[data-theme="dark"] .retention-count-pill{background:#332d20;border-color:#5
 @media(max-width:1050px){.retention-main-grid,.retention-lower-grid{grid-template-columns:1fr}.retention-integration-grid{grid-template-columns:1fr 1fr}}
 @media(max-width:720px){.retention-dashboard .retention-hero{align-items:flex-start;flex-direction:column}.retention-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.retention-form-grid{grid-template-columns:1fr}.retention-flow-grid{grid-template-columns:1fr}.retention-integration-grid{grid-template-columns:1fr}.retention-panel{padding:16px}.retention-panel-foot{align-items:flex-start;flex-direction:column}.retention-audience-note{flex-direction:column}}
 @media(max-width:420px){.retention-metric-grid{gap:8px}.retention-stat{padding:13px}.retention-stat>strong{font-size:26px}.retention-hero-actions{width:100%}.retention-hero-actions .button{flex:1}}
+
+
+/* TtxtCart-style light workspace: neutral canvas, white surfaces and blue actions. */
+.app-shell:has(#retention:not([hidden])) {
+  --retention-blue: #2786e8;
+  --retention-blue-dark: #176bc4;
+}
+.app-shell:has(#retention:not([hidden])) .sidebar {
+  background: #f8fafc;
+  color: #536174;
+  border-right: 1px solid #e7edf4;
+}
+.app-shell:has(#retention:not([hidden])) .brand-copy strong,
+.app-shell:has(#retention:not([hidden])) .brand-copy small,
+.app-shell:has(#retention:not([hidden])) .workspace-label,
+.app-shell:has(#retention:not([hidden])) .profile-row strong,
+.app-shell:has(#retention:not([hidden])) .profile-row small { color: #526176; }
+.app-shell:has(#retention:not([hidden])) .brand-mark {
+  background: #e7f2ff;
+  color: #2786e8;
+  border: 1px solid #d6e9ff;
+}
+.app-shell:has(#retention:not([hidden])) .nav-link { color: #596a80; }
+.app-shell:has(#retention:not([hidden])) .nav-link:hover {
+  background: #edf5ff;
+  color: #176bc4;
+}
+.app-shell:has(#retention:not([hidden])) .nav-link.active {
+  background: #eaf3ff;
+  color: #176bc4;
+  border-color: #d7e9ff;
+  box-shadow: inset 3px 0 #2786e8;
+}
+.app-shell:has(#retention:not([hidden])) .nav-count {
+  background: #e7f1fc;
+  color: #2879cb;
+}
+.app-shell:has(#retention:not([hidden])) .support-card {
+  background: #eef5fd;
+  border-color: #dceafb;
+  color: #536174;
+}
+.app-shell:has(#retention:not([hidden])) .support-card strong,
+.app-shell:has(#retention:not([hidden])) .support-card a { color: #176bc4; }
+.app-shell:has(#retention:not([hidden])) .main-content { background: #f5f7fb; }
+.app-shell:has(#retention:not([hidden])) .topbar {
+  background: #fff;
+  border-bottom: 1px solid #e8edf3;
+}
+.app-shell:has(#retention:not([hidden])) .breadcrumb,
+.app-shell:has(#retention:not([hidden])) .breadcrumb strong { color: #596a80; }
+.app-shell:has(#retention:not([hidden])) .theme-toggle,
+.app-shell:has(#retention:not([hidden])) .signout-button,
+.app-shell:has(#retention:not([hidden])) .button-light {
+  background: #fff;
+  color: #536174;
+  border-color: #dfe6ee;
+}
+.app-shell:has(#retention:not([hidden])) .button-primary {
+  background: #2786e8;
+  border-color: #2786e8;
+  color: #fff;
+  box-shadow: 0 3px 8px #2786e826;
+}
+.app-shell:has(#retention:not([hidden])) .button-primary:hover {
+  background: #176bc4;
+  border-color: #176bc4;
+}
+.retention-dashboard { color: #243247; }
+.retention-section-nav {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  margin: 0 0 24px;
+  padding: 5px;
+  border: 1px solid #e7edf4;
+  border-radius: 10px;
+  background: #fff;
+}
+.retention-section-nav a {
+  flex: 0 0 auto;
+  padding: 9px 13px;
+  border-radius: 7px;
+  color: #69788b;
+  text-decoration: none;
+  font: 600 11px "Instrument Sans", sans-serif;
+  transition: background .15s ease, color .15s ease;
+}
+.retention-section-nav a:hover,
+.retention-section-nav a.is-current {
+  background: #eaf3ff;
+  color: #176bc4;
+}
+.retention-dashboard .retention-hero h1 {
+  color: #202c3d;
+  font: 700 clamp(27px, 2.5vw, 36px)/1.15 "Instrument Sans", sans-serif;
+  letter-spacing: -.04em;
+}
+.retention-dashboard .retention-hero p { color: #738196; }
+.retention-dashboard .retention-live-strip {
+  border-color: #dceafb;
+  background: #fff;
+  color: #66758a;
+}
+.retention-dashboard .retention-live-strip strong { color: #2478ce; }
+.retention-dashboard .retention-live-dot {
+  background: #2786e8;
+  box-shadow: 0 0 0 4px #2786e81c;
+}
+.retention-dashboard .retention-delivery-state {
+  background: #edf5ff;
+  color: #2478ce;
+}
+.retention-dashboard .retention-stat,
+.retention-dashboard .retention-panel {
+  border: 1px solid #e7edf4;
+  border-radius: 11px;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(33, 54, 82, .035);
+}
+.retention-dashboard .retention-stat { border-top: 1px solid #e7edf4; }
+.retention-dashboard .retention-stat:nth-child(1),
+.retention-dashboard .retention-stat:nth-child(2),
+.retention-dashboard .retention-stat:nth-child(3),
+.retention-dashboard .retention-stat:nth-child(4) { border-top: 1px solid #e7edf4; }
+.retention-dashboard .retention-stat>strong {
+  color: #26364b;
+  font: 700 29px/1.1 "Instrument Sans", sans-serif;
+}
+.retention-dashboard .retention-stat-label,
+.retention-dashboard .retention-panel-head p { color: #7b899b; }
+.retention-dashboard .retention-panel-head h2 {
+  color: #26364b;
+  font: 700 18px/1.25 "Instrument Sans", sans-serif;
+}
+.retention-dashboard .retention-kicker {
+  color: #2786e8;
+  letter-spacing: .1em;
+}
+.retention-dashboard .retention-count-pill {
+  border-color: #dceafb;
+  background: #f2f7fd;
+  color: #2879cb;
+}
+.retention-dashboard .retention-flow-card,
+.retention-dashboard .retention-draft,
+.retention-dashboard .retention-quick-actions button,
+.retention-dashboard .retention-integration-grid article {
+  border-color: #e8edf3;
+  background: #fbfcfe;
+}
+.retention-dashboard .retention-flow-icon,
+.retention-dashboard .retention-source-mark,
+.retention-dashboard .retention-quick-actions button>span,
+.retention-dashboard .retention-integration-logo {
+  background: #eaf3ff;
+  color: #2786e8;
+}
+.retention-dashboard .retention-flow-card strong,
+.retention-dashboard .retention-draft h4,
+.retention-dashboard .retention-source-list strong,
+.retention-dashboard .retention-quick-actions strong,
+.retention-dashboard .retention-integration-grid strong { color: #34465d; }
+.retention-dashboard .retention-text-button { color: #2478ce; }
+.retention-dashboard .retention-draft-message,
+.retention-dashboard .retention-audience-note,
+.retention-dashboard .retention-compliance-note {
+  background: #f1f6fc;
+  color: #596d84;
+}
+.retention-dashboard .retention-audience-note strong { color: #2478ce; }
+.retention-dashboard .retention-form input,
+.retention-dashboard .retention-form select,
+.retention-dashboard .retention-form textarea {
+  border-color: #dfe6ee;
+  background: #fff;
+  color: #34465d;
+}
+.retention-dashboard .retention-form input:focus,
+.retention-dashboard .retention-form select:focus,
+.retention-dashboard .retention-form textarea:focus {
+  outline: 2px solid #2786e82b;
+  border-color: #2786e8;
+}
+.retention-dashboard .retention-source-state { color: #6f8299; }
+html[data-theme="dark"] .app-shell:has(#retention:not([hidden])) .sidebar,
+html[data-theme="dark"] .app-shell:has(#retention:not([hidden])) .topbar {
+  background: #14202d;
+  border-color: #2c3b4d;
+}
+html[data-theme="dark"] .app-shell:has(#retention:not([hidden])) .main-content { background: #101a26; }
+html[data-theme="dark"] .app-shell:has(#retention:not([hidden])) .nav-link { color: #c0ccda; }
+html[data-theme="dark"] .app-shell:has(#retention:not([hidden])) .nav-link.active,
+html[data-theme="dark"] .retention-section-nav a:hover,
+html[data-theme="dark"] .retention-section-nav a.is-current {
+  background: #1c3855;
+  color: #91c7ff;
+}
+html[data-theme="dark"] .retention-section-nav,
+html[data-theme="dark"] .retention-dashboard .retention-live-strip,
+html[data-theme="dark"] .retention-dashboard .retention-stat,
+html[data-theme="dark"] .retention-dashboard .retention-panel {
+  background: #172434;
+  border-color: #2c3b4d;
+}
+html[data-theme="dark"] .retention-dashboard .retention-hero h1,
+html[data-theme="dark"] .retention-dashboard .retention-stat>strong,
+html[data-theme="dark"] .retention-dashboard .retention-panel-head h2 { color: #e7eef7; }
+@media(max-width:720px) {
+  .retention-section-nav { margin-bottom: 18px; }
+  .retention-section-nav a { padding: 8px 10px; }
+}
