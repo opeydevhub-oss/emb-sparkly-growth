@@ -28,17 +28,29 @@
       </a>
 
       <div class="workspace-label">WORKSPACE</div>
-      <nav class="main-nav">
-        <a class="nav-link active" href="#overview" data-view-link="overview"><span class="nav-icon">⌂</span> Overview</a>
-        <a class="nav-link" href="#opportunities" data-view-link="opportunities"><span class="nav-icon">◎</span> Lead discovery <span class="nav-count" id="opportunityCount">0</span></a>
-        <a class="nav-link" href="#engagement" data-view-link="engagement"><span class="nav-icon">✉</span> Customer inbox <span class="nav-count" id="engagementCount">0</span></a>
-        <a class="nav-link" href="#campaigns" data-view-link="campaigns"><span class="nav-icon">◫</span> Campaigns</a>
-        <a class="nav-link" href="#retention" data-view-link="retention"><span class="nav-icon">✉</span> Customer retention <span class="nav-count" id="retentionPendingCount">0</span></a>
-        <a class="nav-link" href="#website" data-view-link="website"><span class="nav-icon">◎</span> Website intelligence</a>
-        <a class="nav-link" href="#search" data-view-link="search"><span class="nav-icon">⌕</span> Search intelligence</a>
-        <a class="nav-link" href="#insights" data-view-link="insights"><span class="nav-icon">✧</span> Growth signals</a>
-        
-        <a class="nav-link" href="#connections" data-view-link="connections"><span class="nav-icon">↗</span> Connections</a>
+      <nav class="main-nav" aria-label="Workspace navigation">
+        <a class="nav-link active" href="#overview" data-view-link="overview" data-nav-key="overview" data-nav-title="Overview" data-primary-nav="true"><span class="nav-icon">⌂</span> Overview</a>
+        <a class="nav-link" href="#engagement" data-view-link="engagement" data-nav-key="customers" data-nav-title="Customers"><span class="nav-icon">♙</span> Customers</a>
+        <a class="nav-link" href="#opportunities" data-view-link="opportunities" data-nav-key="leads" data-nav-title="Lead discovery" data-primary-nav="true"><span class="nav-icon">◎</span> Lead discovery <span class="nav-count" id="opportunityCount">0</span></a>
+        <a class="nav-link" href="#engagement" data-view-link="engagement" data-nav-key="inbox" data-nav-title="Inbox" data-primary-nav="true"><span class="nav-icon">✉</span> Inbox <span class="nav-count" id="engagementCount">0</span></a>
+        <a class="nav-link" href="#campaigns" data-view-link="campaigns" data-nav-key="campaigns" data-nav-title="Campaigns" data-primary-nav="true"><span class="nav-icon">◫</span> Campaigns</a>
+        <a class="nav-link" href="#retention" data-view-link="retention" data-nav-key="automations" data-nav-title="Automations"><span class="nav-icon">⟳</span> Automations</a>
+        <a class="nav-link" href="#insights" data-view-link="insights" data-nav-key="analytics" data-nav-title="Analytics"><span class="nav-icon">▥</span> Analytics</a>
+
+        <div class="nav-group-label">AUDIENCE</div>
+        <a class="nav-link" href="#retention" data-view-link="retention" data-nav-key="subscribers" data-nav-title="Subscribers"><span class="nav-icon">♧</span> Subscribers</a>
+        <a class="nav-link" href="#opportunities" data-view-link="opportunities" data-nav-key="segments" data-nav-title="Segments"><span class="nav-icon">◇</span> Segments</a>
+        <a class="nav-link" href="#engagement" data-view-link="engagement" data-nav-key="activity" data-nav-title="Customer activity"><span class="nav-icon">◷</span> Customer activity</a>
+
+        <div class="nav-group-label">INTELLIGENCE</div>
+        <a class="nav-link" href="#retention" data-view-link="retention" data-nav-key="retention" data-nav-title="Customer retention" data-primary-nav="true"><span class="nav-icon">✉</span> Customer retention <span class="nav-count" id="retentionPendingCount">0</span></a>
+        <a class="nav-link" href="#website" data-view-link="website" data-nav-key="website" data-nav-title="Website intelligence" data-primary-nav="true"><span class="nav-icon">◎</span> Website intelligence</a>
+        <a class="nav-link" href="#search" data-view-link="search" data-nav-key="search" data-nav-title="Search intelligence" data-primary-nav="true"><span class="nav-icon">⌕</span> Search intelligence</a>
+        <a class="nav-link" href="#insights" data-view-link="insights" data-nav-key="signals" data-nav-title="Growth signals" data-primary-nav="true"><span class="nav-icon">✧</span> Growth signals</a>
+
+        <div class="nav-group-label">CONFIGURATION</div>
+        <a class="nav-link" href="#connections" data-view-link="connections" data-nav-key="integrations" data-nav-title="Integrations" data-primary-nav="true"><span class="nav-icon">↗</span> Integrations</a>
+        <a class="nav-link" href="#connections" data-view-link="connections" data-nav-key="settings" data-nav-title="Settings"><span class="nav-icon">⚙</span> Settings</a>
       </nav>
 
       <div class="sidebar-bottom">
