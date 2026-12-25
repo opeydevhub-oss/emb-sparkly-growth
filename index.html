@@ -375,9 +375,9 @@
                 <label>Message purpose<select name="purpose" required><option value="seasonal">Seasonal greeting</option><option value="comeback">Customer comeback reminder</option><option value="new_arrivals">New arrivals announcement</option><option value="birthday">Birthday greeting</option><option value="custom">Custom update</option></select></label>
                 <label>Audience<select name="audience" required><option value="all_consented">All consented subscribers</option><option value="returning">Returning customers</option><option value="inactive">Inactive customers</option><option value="recent">Recent customers</option><option value="birthday">Birthday customers</option></select></label>
                 <label>Campaign name<input name="campaign" maxlength="100" placeholder="e.g. New year appreciation" required></label>
-                <label>SMS message<textarea name="message" rows="6" maxlength="480" placeholder="Write a concise message. Use {first_name} for personalisation." required></textarea><span class="retention-field-note"><span id="retentionCharCount">0</span>/480 characters · SMS length and carrier segments will be checked before launch.</span></label>
+                <label>SMS message<textarea name="message" rows="6" maxlength="480" placeholder="Write a concise message. Use {first_name} for personalisation." required></textarea><span class="retention-field-note"><span id="retentionCharCount">0</span>/480 characters · Character count only. Carrier segments and consent eligibility must be checked before any future launch.</span></label>
                 <div class="retention-form-actions"><button class="button button-light" type="button" id="retentionTemplateButton">Use suggested template</button><button class="button button-primary" type="submit">Save draft for review</button></div>
-                <p class="retention-preview-note" id="retentionFormMessage" role="status" aria-live="polite">Preview mode: drafts are held in this browser session only. They are not stored in Neon or sent.</p>
+                <p class="retention-preview-note" id="retentionFormMessage" role="status" aria-live="polite">Connecting to the isolated development API. Drafts are saved for review only; no SMS is sent.</p>
               </form>
             </article>
             <div class="retention-side-stack">
