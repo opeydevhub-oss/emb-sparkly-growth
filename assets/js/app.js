@@ -15,6 +15,7 @@ const VIEW_TITLES = {
   opportunities: "Lead discovery",
   engagement: "Customer inbox",
   campaigns: "Campaigns",
+  retention: "Customer retention",
   website: "Website intelligence",
   search: "Search intelligence",
   insights: "Growth signals",
@@ -1034,8 +1035,56 @@ function campaignCurrency(value, currency) {
   }
 }
 
+function renderOverviewCampaignPanels() {
+  const topTarget = document.getElementById("overviewTopCampaigns");
+  const recentTarget = document.getElementById("overviewRecentCampaigns");
+  const renderList = (target, records, emptyTitle, emptyCopy, ranked = false) => {
+    if (!target) return;
+    target.replaceChildren();
+    if (!records.length) {
+      const empty = campaignElement("div", "detail-empty");
+      empty.append(campaignElement("strong", "", emptyTitle), campaignElement("p", "", emptyCopy));
+      target.append(empty);
+      return;
+    }
+    records.slice(0, 4).forEach((campaign) => {
+      const item = campaignElement("div", "dashboard-campaign-item");
+      const main = campaignElement("div", "dashboard-campaign-main");
+      main.append(
+        campaignElement("strong", "", campaign.name || "Untitled campaign"),
+        campaignElement("small", "", [campaign.objective, campaign.metadata?.channel].filter(Boolean).join(" · ") || "Campaign plan")
+      );
+      const status = campaignElement("span", "dashboard-campaign-status", String(campaign.status || "draft").replaceAll("_", " "));
+      const metrics = campaignElement("div", "dashboard-campaign-metrics");
+      if (ranked) {
+        metrics.append(
+          campaignElement("span", "", formatNumber(campaign.page_views || 0) + " views"),
+          campaignElement("span", "", formatNumber(campaign.paid_orders || 0) + " paid orders")
+        );
+      } else {
+        metrics.append(
+          campaignElement("span", "", campaignDate(campaign.created_at)),
+          campaignElement("span", "", String(campaign.status || "draft").replaceAll("_", " "))
+        );
+      }
+      item.append(main, status, metrics);
+      target.append(item);
+    });
+  };
+  const ranked = [...campaignRecords].sort((a, b) =>
+    Number(b.page_views || 0) - Number(a.page_views || 0) ||
+    Number(b.paid_orders || 0) - Number(a.paid_orders || 0)
+  );
+  const recent = [...campaignRecords].sort((a, b) =>
+    new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime()
+  );
+  renderList(topTarget, ranked, "No campaign performance yet", "Campaign performance will appear after tracked visits and attributed orders are recorded.", true);
+  renderList(recentTarget, recent, "No campaign plans saved yet", "Create a campaign draft to see recent activity here.");
+}
+
 function renderCampaigns(payload = {}) {
   campaignRecords = Array.isArray(payload.campaigns) ? payload.campaigns : [];
+  renderOverviewCampaignPanels();
   const totals = payload.totals || {};
   setText("campaignPageCount", campaignRecords.length + " plans");
   setText("campaignTotal", formatNumber(totals.total || campaignRecords.length));
@@ -1283,7 +1332,7 @@ function navigateTo(viewName, updateUrl = true) {
   }
   window.scrollTo({ top: 0, behavior: "auto" });
   if (view === "engagement") loadCustomerEngagement();
-  if (view === "campaigns") loadCampaigns();
+  if (view === "campaigns" || view === "overview") loadCampaigns();
 }
 
 async function handleGoogleSearchAction() {
